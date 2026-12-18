@@ -27,7 +27,8 @@ describe('architecture rules', () => {
     for (const f of [...files('src/engine'), ...files('src/content')]) {
       const c = code(readFileSync(f, 'utf8'));
       expect(c, f).not.toMatch(/Math\.random/);
-      expect(c, f).not.toMatch(/\b(document|window|localStorage|requestAnimationFrame)\b/);
+      // Browser globals (a field called `window` on the flat is fine).
+      expect(c, f).not.toMatch(/(?<![.\w])(document|window|localStorage)\s*[.[]|\brequestAnimationFrame\b/);
       expect(c, f).not.toMatch(/performance\.now|Date\.now/);
     }
   });

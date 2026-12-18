@@ -10,10 +10,10 @@ import { fixedBrain, makeLife } from './helpers';
 /** Puts them at an action's spot, doing it for a long time, with no dilemmas. */
 function doing(s: LifeState, id: string, left = 10_000): LifeState {
   const a = actionById(id);
-  s.act = id;
-  s.left = left;
-  s.path = [];
-  s.pos = { x: a.x, y: PLACES.floorY[a.floor], floor: a.floor };
+  s.people[0]!.act = id;
+  s.people[0]!.left = left;
+  s.people[0]!.path = [];
+  s.people[0]!.pos = { x: a.x, y: PLACES.floorY[a.floor], floor: a.floor };
   s.nextDilemma = Infinity;
   return s;
 }
@@ -23,22 +23,22 @@ const decay = (id: string) => NEEDS.find((n) => n.id === id)!.decayPerHour;
 describe('needs', () => {
   it('decay at their hourly rate while awake', () => {
     const s = doing(makeLife(1), 'stare');
-    s.needs = { energy: 90, food: 90, bladder: 90, hygiene: 90, social: 90, fun: 90, calm: 50, purpose: 90 };
+    s.people[0]!.needs = { energy: 90, food: 90, bladder: 90, hygiene: 90, social: 90, fun: 90, calm: 50, purpose: 90 };
     for (let i = 0; i < 60; i++) step(s, []);
     for (const n of NEED_IDS) {
       if (n === 'calm') continue; // staring at the ceiling gives calm
-      expect(s.needs[n]).toBeCloseTo(90 - decay(n) * decayFactor(s, n), 6);
+      expect(s.people[0]!.needs[n]).toBeCloseTo(90 - decay(n) * decayFactor(s, s.people[0]!, n), 6);
     }
   });
 
   it('energy does not drain during sleep and the rest drain slower', () => {
     const s = doing(makeLife(1), 'sleep');
     s.minute = 23 * 60; // 23:00
-    s.needs = { energy: 10, food: 90, bladder: 90, hygiene: 90, social: 90, fun: 90, calm: 50, purpose: 90 };
-    s.left = 60;
+    s.people[0]!.needs = { energy: 10, food: 90, bladder: 90, hygiene: 90, social: 90, fun: 90, calm: 50, purpose: 90 };
+    s.people[0]!.left = 60;
     for (let i = 0; i < 59; i++) step(s, []);
-    expect(s.needs.energy).toBeGreaterThan(10);
-    expect(s.needs.food).toBeCloseTo(90 - decay('food') * decayFactor(s, 'food') * 0.35 * (59 / 60), 6);
+    expect(s.people[0]!.needs.energy).toBeGreaterThan(10);
+    expect(s.people[0]!.needs.food).toBeCloseTo(90 - decay('food') * decayFactor(s, s.people[0]!, 'food') * 0.35 * (59 / 60), 6);
   });
 
   it('stay between 0 and 100 over a week', () => {
@@ -46,8 +46,8 @@ describe('needs', () => {
     for (let d = 0; d < 7; d++) {
       runSync(s, 1440, localBrain);
       for (const n of NEED_IDS) {
-        expect(s.needs[n]).toBeGreaterThanOrEqual(0);
-        expect(s.needs[n]).toBeLessThanOrEqual(100);
+        expect(s.people[0]!.needs[n]).toBeGreaterThanOrEqual(0);
+        expect(s.people[0]!.needs[n]).toBeLessThanOrEqual(100);
       }
       expect(s.money).toBeGreaterThanOrEqual(0);
     }
@@ -65,10 +65,10 @@ describe('needs', () => {
 
   it('a nearly empty bladder sends them to the toilet', () => {
     const s = doing(makeLife(1), 'tv');
-    s.needs.bladder = 8.05;
+    s.people[0]!.needs.bladder = 8.05;
     step(s, []);
-    expect(s.act).toBe('toilet');
-    expect(s.why).toBe('need.bladder');
+    expect(s.people[0]!.act).toBe('toilet');
+    expect(s.people[0]!.why).toBe('need.bladder');
   });
 });
 
@@ -76,16 +76,16 @@ describe('movement', () => {
   it('takes game minutes, through the lift', () => {
     // A brain that always wants to work, at 10:00 on a Monday.
     const s = makeLife(1, { brainSrc: fixedBrain({ work: 1000 }) });
-    expect(s.act).toBe('work');
+    expect(s.people[0]!.act).toBe('work');
     const work = actionById('work');
     const dist = Math.abs(PLACES.liftX - PLACES.home.x) + (PLACES.floorY[2] - PLACES.floorY[0]) + Math.abs(PLACES.liftX - work.x);
     const minutes = Math.ceil(dist / PLACES.speed);
     s.nextDilemma = Infinity;
     for (let i = 0; i < minutes - 1; i++) step(s, []);
-    expect(s.path.length).toBeGreaterThan(0);
+    expect(s.people[0]!.path.length).toBeGreaterThan(0);
     step(s, []);
-    expect(s.path.length).toBe(0);
-    expect(s.pos).toEqual({ x: work.x, y: PLACES.floorY[2], floor: 2 });
+    expect(s.people[0]!.path.length).toBe(0);
+    expect(s.people[0]!.pos).toEqual({ x: work.x, y: PLACES.floorY[2], floor: 2 });
   });
 
   it('speed of play does not matter: positions are per minute', () => {

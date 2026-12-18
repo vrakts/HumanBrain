@@ -5,7 +5,7 @@ import { BrainError } from '../src/brain/types';
 import { buildRequest } from '../src/engine/life';
 import { makeLife } from './helpers';
 
-const req = () => buildRequest(makeLife(1), 7);
+const req = () => buildRequest(makeLife(1), undefined, 7);
 
 function errorOf(src: string): BrainError {
   try {

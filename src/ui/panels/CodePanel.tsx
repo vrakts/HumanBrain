@@ -5,10 +5,10 @@ import { useGame } from '../hooks';
 export function CodePanel() {
   const g = useGame();
   const tx = g.text;
-  const current = g.life.brain.preset ?? presetOf(g.life.brain.src);
+  const current = g.me.brain.preset ?? presetOf(g.me.brain.src);
   return (
     <>
-      <h2>{tx.t('code.title')}</h2>
+      <h2>{g.life.people.length > 1 ? `${tx.name(g.me)}: ` : ''}{tx.t('code.title')}</h2>
       <p class="note">{tx.t('code.note')}</p>
       <div class="acts">
         {PRESET_IDS.map((p) => (

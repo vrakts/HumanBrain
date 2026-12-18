@@ -4,14 +4,15 @@ declare global {
   interface Window {
     __game: {
       ready: boolean;
-      life: { minute: number; seed: number; act: string | null; brain: { src: string; preset: string | null }; dilemma: number | null };
+      life: { minute: number; seed: number; people: { act: string | null; brain: { src: string; preset: string | null } }[]; dilemma: unknown };
     };
   }
 }
 
 const life = (p: Page) => p.evaluate(() => {
   const l = window.__game.life;
-  return { minute: l.minute, seed: l.seed, act: l.act, brain: l.brain, dilemma: l.dilemma };
+  const p = l.people[0]!;
+  return { minute: l.minute, seed: l.seed, act: p.act, brain: p.brain, dilemma: l.dilemma, people: l.people.length };
 });
 
 async function fresh(page: Page) {
@@ -98,7 +99,7 @@ test('switches to Greek and to a woman', async ({ page }) => {
   await page.getByRole('button', { name: 'Ελληνικά' }).first().click();
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Κώδικας ενός άντρα');
   await page.getByRole('tab', { name: 'Χαρακτήρας' }).click();
-  await page.getByRole('radio', { name: 'Γυναίκα' }).click();
+  await page.getByRole('radio', { name: 'Γυναίκα' }).first().click();
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Κώδικας μιας γυναίκας');
   await expect(page.getByRole('heading', { name: 'Ποια είναι' })).toBeVisible();
 });
@@ -121,7 +122,7 @@ test('the editor colours code and marks the line of an error', async ({ page }) 
 
 test('the Why tab explains the last decision', async ({ page }) => {
   await page.getByRole('tab', { name: 'Why?' }).click();
-  const act = await page.evaluate(() => (window as unknown as { __game: { life: { decision: { chosen: string } } } }).__game.life.decision.chosen);
+  const act = (await life(page)).act;
   await expect(page.locator('.why-row.chosen')).toHaveCount(1);
   expect(await page.locator('.why-row').count()).toBeGreaterThan(10);
   await expect(page.locator('.why-table')).toContainText('Total');
@@ -158,4 +159,29 @@ test('a brain that hangs in the comparison is stopped with a message', async ({ 
   await clearDilemma(page);
   await page.waitForTimeout(800);
   expect((await life(page)).minute).toBeGreaterThan(m);
+});
+
+test('someone moves in: two people, shared flat, their own minds', async ({ page }) => {
+  await page.getByRole('tab', { name: 'Character' }).click();
+  await page.getByLabel('Name', { exact: true }).last().fill('Eleni');
+  await page.getByRole('button', { name: 'Moves in' }).click();
+  await expect(page.getByRole('group', { name: 'Whose life you are looking at' })).toBeVisible();
+  expect((await life(page)).people).toBe(2);
+  await expect(page.getByText('Closeness')).toBeVisible();
+  // Switch to her: the panels follow.
+  await page.getByRole('button', { name: 'Eleni' }).first().click();
+  await page.getByRole('tab', { name: 'Mind' }).click();
+  await expect(page.locator('.why').first()).toContainText('Eleni');
+  // Time runs for both.
+  await page.getByRole('button', { name: 'Turbo' }).click();
+  const m = (await life(page)).minute;
+  await page.waitForTimeout(800);
+  await clearDilemma(page);
+  await page.waitForTimeout(800);
+  expect((await life(page)).minute).toBeGreaterThan(m + 20);
+  // A house rule can be proposed.
+  await page.getByRole('tab', { name: 'Character' }).click();
+  await page.getByRole('button', { name: 'Propose' }).first().click();
+  await page.getByRole('tab', { name: 'Journal' }).click();
+  await expect(page.locator('.log')).toContainText(/house rule|No agreement/);
 });

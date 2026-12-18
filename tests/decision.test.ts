@@ -10,7 +10,7 @@ import { at, makeLife } from './helpers';
 describe('choosing an action', () => {
   it('scores every action, best first, with probabilities summing to 1', () => {
     const s = makeLife(1);
-    const d = s.decision!;
+    const d = s.people[0]!.decision!;
     expect(d.options).toHaveLength(ACTIONS.length);
     for (let i = 1; i < d.options.length; i++) expect(d.options[i - 1]!.total).toBeGreaterThanOrEqual(d.options[i]!.total);
     expect(d.options.reduce((a, o) => a + o.p, 0)).toBeCloseTo(1, 9);
@@ -18,7 +18,7 @@ describe('choosing an action', () => {
 
   it('every score comes with a breakdown that adds up to it', () => {
     const s = makeLife(1);
-    for (const o of s.decision!.options) {
+    for (const o of s.people[0]!.decision!.options) {
       const sum = Object.values(o.parts).reduce((a, b) => a + b, 0);
       expect(sum).toBeCloseTo(o.total, 9);
       for (const k of ['need', 'clock', 'effort', 'habit', 'bored']) expect(o.parts).toHaveProperty(k);
@@ -28,7 +28,7 @@ describe('choosing an action', () => {
   it('the engine forbids actions outside their hours', () => {
     const s = makeLife(1);
     s.minute = at(1, 8);
-    const opts = rank(s, localBrain.score(s.brain.src, buildRequest(s, 0)));
+    const opts = rank(s, s.people[0]!, localBrain.score(s.people[0]!.brain.src, buildRequest(s, s.people[0]!, 0)));
     expect(opts.find((o) => o.id === 'tavern')!.parts.rules).toBe(-200);
     expect(opts.find((o) => o.id === 'coffee')!.parts.rules).toBeUndefined();
   });
@@ -63,7 +63,7 @@ describe('choosing an action', () => {
     const out: EngineEvent[] = [];
     runSync(s, 200, localBrain, {}, out);
     applyCommand(s, { type: 'event', ev: 'pizza' }, out);
-    applyCommand(s, { type: 'traits', traits: { ...s.traits, lazy: 0.9 } }, out);
+    applyCommand(s, { type: 'traits', traits: { ...s.people[0]!.traits, lazy: 0.9 } }, out);
     runSync(s, 300, localBrain, {}, out);
     applyCommand(s, { type: 'order', act: 'shower' }, out);
     resolveSync(s, localBrain, out);

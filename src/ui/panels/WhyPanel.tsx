@@ -10,7 +10,7 @@ const signed = (v: number) => (v > 0 ? `+${r(v)}` : `${r(v)}`);
 function drawable(o: OptionScore): [string, number][] {
   const m = new Map<string, number>();
   for (const [k, v] of Object.entries(o.parts)) {
-    if (k === 'rules') continue;
+    if (factorOf(k) === 'rules') continue;
     const f = factorOf(k);
     m.set(f, (m.get(f) ?? 0) + v);
   }
@@ -21,7 +21,7 @@ function drawable(o: OptionScore): [string, number][] {
 export function WhyPanel() {
   const g = useGame();
   const tx = g.text;
-  const d = g.decisions[g.whyIndex];
+  const d = g.myDecisions[g.whyIndex];
   if (!d) return <><h2>{tx.t('tab.why')}</h2><p>{tx.t('why.nothing')}</p></>;
 
   const chosen = d.options.find((o) => o.id === d.chosen)!;
@@ -40,9 +40,9 @@ export function WhyPanel() {
 
   return (
     <>
-      <h2>{tx.t('why.title', { act: tx.act(d.chosen) })}</h2>
+      <h2>{g.life.people.length > 1 ? `${tx.name(g.me)}: ` : ''}{tx.t('why.title', { act: tx.act(d.chosen) })}</h2>
       <div class="acts why-nav">
-        <button disabled={g.whyIndex >= g.decisions.length - 1} onClick={() => g.showDecision(g.whyIndex + 1)}><span aria-hidden="true">←</span> {tx.t('why.older')}</button>
+        <button disabled={g.whyIndex >= g.myDecisions.length - 1} onClick={() => g.showDecision(g.whyIndex + 1)}><span aria-hidden="true">←</span> {tx.t('why.older')}</button>
         <span class="note">{tx.t('why.when', { when: tx.stamp(d.minute) })}</span>
         <button disabled={g.whyIndex === 0} onClick={() => g.showDecision(g.whyIndex - 1)}>{tx.t('why.newer')} <span aria-hidden="true">→</span></button>
       </div>
@@ -72,7 +72,7 @@ export function WhyPanel() {
               <span class="track">
                 <span class="zero" style={{ left: `${zero}%` }} />
                 {segs}
-                {o.parts.rules ? <em class="imp">{tx.t('why.impossible')}</em> : null}
+                {engineTag(o, tx)}
               </span>
               <span class="num">{r(o.total)} · {pct(o.p)}%</span>
             </button></li>
@@ -96,6 +96,13 @@ export function WhyPanel() {
   );
 }
 
+/** A short grey tag for the parts the engine adds (not drawn as bars: they would dwarf the rest). */
+function engineTag(o: OptionScore, tx: ReturnType<typeof useGame>['text']) {
+  const k = ['rules', 'busy', 'deal', 'grudge'].find((x) => o.parts[x]);
+  if (!k) return null;
+  return <em class="imp">{k === 'rules' ? tx.t('why.impossible') : `${tx.part(k)} ${Math.round(o.parts[k]!)}`}</em>;
+}
+
 function pct(p: number): string {
   return p < 0.01 ? '<1' : String(Math.round(p * 100));
 }
@@ -105,7 +112,7 @@ function Legend() {
   return (
     <ul class="legend">
       {FACTORS.map((f) => <li><i class={`sw f-${f}`} />{tx.part(f)}</li>)}
-      <li><i class="sw f-rules" />{tx.part('rules')}</li>
+      <li><i class="sw f-rules" />{tx.t('part.engine')}</li>
     </ul>
   );
 }

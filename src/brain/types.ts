@@ -14,10 +14,21 @@ export interface BrainAction {
   meal?: boolean;
   morning?: boolean;
   duty?: boolean;
+  /** Done together with the other person (who may say no). */
+  joint?: boolean;
+  partnerOnly?: boolean;
+  afterFight?: boolean;
+  /** Shared thing only one can use at a time: 'bathroom', 'pc', 'stove'. */
+  resource?: string;
+  noisy?: boolean;
+  warms?: boolean;
+  cools?: boolean;
+  cleans?: boolean;
 }
 
 /** What score() receives as `me`: a copy, so it cannot change the person. */
 export interface BrainSelf {
+  id: string;
   name: string;
   gender: Gender;
   needs: Needs;
@@ -32,6 +43,16 @@ export interface BrainSelf {
     phases: { rhythm: string; phase: string; day: number; days: number }[];
     wants: Record<string, number>;
   };
+  /** How the room feels: 'cold', 'ok' or 'hot', and by how many degrees. */
+  temp: { inside: number; outside: number; lo: number; hi: number; feel: 'cold' | 'ok' | 'hot'; off: number };
+  /** The relationship with the other person, or null when living alone. */
+  relation: { kind: 'roommate' | 'partner'; closeness: number; tension: number; trust: number; grudge: boolean } | null;
+  /** What the other person is doing, or null when living alone. */
+  other: { name: string; act: string | null; asleep: boolean; atHome: boolean } | null;
+  /** House rules in force (ids). */
+  agreements: string[];
+  /** How messy the flat is, 0-100. */
+  mess: number;
 }
 
 /** What score() receives as `t`. */

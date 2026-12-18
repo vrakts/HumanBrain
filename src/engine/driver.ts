@@ -1,9 +1,9 @@
-// Connects the pure engine to a brain. The async Driver is used by the
-// browser (brain in a Web Worker); runSync/replay by Node, tests and simulate.
+// Connects the pure engine to the brains. The async Driver is used by the
+// browser (brains in a Web Worker); runSync/replay by Node, tests and simulate.
 
 import type { BrainPort, ScoreResponse, ScoreRequest } from '../brain/types';
 import { BrainError } from '../brain/types';
-import { applyCommand, begin, buildRequest, canStep, newLife, resolve, step } from './life';
+import { applyCommand, begin, buildRequest, canStep, newLife, nextPending, resolve, step } from './life';
 import type { Command, EngineEvent, HistoryEntry, LifeState } from './state';
 
 export interface SyncBrainPort {
@@ -13,7 +13,7 @@ export interface SyncBrainPort {
 // ---------------------------------------------------------------- sync
 
 export function resolveSync(s: LifeState, brain: SyncBrainPort, out: EngineEvent[]): void {
-  while (s.pending) resolve(s, brain.score(s.brain.src, buildRequest(s)), out);
+  for (let p = nextPending(s); p; p = nextPending(s)) resolve(s, p.id, brain.score(p.brain.src, buildRequest(s, p)), out);
 }
 
 export interface RunOptions {
@@ -26,9 +26,7 @@ export function runSync(s: LifeState, minutes: number, brain: SyncBrainPort, opt
   begin(s);
   resolveSync(s, brain, out);
   for (let i = 0; i < minutes; i++) {
-    if (s.dilemma !== null) {
-      applyCommand(s, { type: 'answer', choice: opt.answer ? opt.answer(s) : -1 }, out);
-    }
+    if (s.dilemma !== null) applyCommand(s, { type: 'answer', choice: opt.answer ? opt.answer(s) : -1 }, out);
     step(s, out);
     resolveSync(s, brain, out);
   }
@@ -37,24 +35,19 @@ export function runSync(s: LifeState, minutes: number, brain: SyncBrainPort, opt
 
 /** Rebuilds a life from its seed and recorded commands, up to `untilMinute`. */
 export function replay(origin: Pick<LifeState, 'seed' | 'origin'>, history: HistoryEntry[], untilMinute: number, brain: SyncBrainPort): LifeState {
-  const s = newLife({
-    seed: origin.seed,
-    profile: origin.origin.profile,
-    name: origin.origin.name,
-    brainSrc: origin.origin.brain.src,
-    preset: origin.origin.brain.preset,
-  });
+  const s = newLife({ seed: origin.seed, people: origin.origin.people, relation: origin.origin.relation });
   const out: EngineEvent[] = [];
   let h = 0;
   begin(s);
   for (;;) {
-    // Brain reverts happened while the decision waited.
-    while (s.pending) {
+    for (let p = nextPending(s); p; p = nextPending(s)) {
+      // Brain reverts happened while the decision waited.
       while (history[h]?.duringPending && history[h]!.minute === s.minute) applyCommand(s, history[h++]!.cmd, out);
-      resolve(s, brain.score(s.brain.src, buildRequest(s)), out);
+      resolve(s, p.id, brain.score(p.brain.src, buildRequest(s, p)), out);
     }
     while (history[h] && history[h]!.minute === s.minute && !history[h]!.duringPending) {
       applyCommand(s, history[h++]!.cmd, out);
+      begin(s);
       resolveSync(s, brain, out);
     }
     if (s.minute >= untilMinute || !canStep(s)) break;
@@ -68,26 +61,32 @@ export function replay(origin: Pick<LifeState, 'seed' | 'origin'>, history: Hist
 export interface DriverHooks {
   /** UI events from the engine. */
   events?(e: EngineEvent[]): void;
-  /** The brain failed at runtime and the previous one was restored. */
-  brainFailed?(err: BrainError): void;
+  /** A brain failed at runtime and that person's previous one was restored. */
+  brainFailed?(err: BrainError, who: string): void;
 }
 
 const FALLBACK_LIMIT = 3;
+type BrainRef = { src: string; preset: string | null };
 
 export class Driver {
   private chain: Promise<unknown> = Promise.resolve();
   private busy = 0;
-  /** The last brain that worked, to fall back to. */
-  private good: { src: string; preset: string | null };
+  /** The last brain that worked, per person, to fall back to. */
+  private good = new Map<string, BrainRef>();
 
   constructor(
     public state: LifeState,
     private brain: BrainPort,
     private hooks: DriverHooks = {},
     /** Brain used when even the last good one fails. */
-    private safe: { src: string; preset: string | null } = state.brain,
+    private safe: BrainRef = state.people[0]!.brain,
   ) {
-    this.good = { ...state.brain };
+    this.remember();
+  }
+
+  private remember(): void {
+    this.good.clear();
+    for (const p of this.state.people) this.good.set(p.id, { ...p.brain });
   }
 
   get isBusy(): boolean {
@@ -99,7 +98,7 @@ export class Driver {
     return this.enqueue(async () => {
       this.state = state;
       this.safe = safe;
-      this.good = { ...state.brain };
+      this.remember();
       begin(state);
       await this.flush([]);
     });
@@ -116,20 +115,23 @@ export class Driver {
     if (out.length) this.hooks.events?.(out);
   }
 
-  /** Resolves any pending decision, falling back to safer brains on failure. */
+  /** Resolves pending decisions, falling back to safer brains on failure. */
   private async flush(out: EngineEvent[]): Promise<void> {
     const s = this.state;
-    let tries = 0;
-    while (s.pending) {
+    const tries = new Map<string, number>();
+    for (let p = nextPending(s); p; p = nextPending(s)) {
       try {
-        const res = await this.brain.score(s.brain.src, buildRequest(s));
-        resolve(s, res, out);
-        this.good = { ...s.brain };
+        const res = await this.brain.score(p.brain.src, buildRequest(s, p));
+        resolve(s, p.id, res, out);
+        this.good.set(p.id, { ...p.brain });
       } catch (e) {
-        if (!(e instanceof BrainError) || ++tries > FALLBACK_LIMIT) throw e;
-        const back = tries === 1 && this.good.src !== s.brain.src ? this.good : this.safe;
-        applyCommand(s, { type: 'revertBrain', src: back.src, preset: back.preset }, out);
-        this.hooks.brainFailed?.(e);
+        const n = (tries.get(p.id) ?? 0) + 1;
+        tries.set(p.id, n);
+        if (!(e instanceof BrainError) || n > FALLBACK_LIMIT) throw e;
+        const good = this.good.get(p.id);
+        const back = n === 1 && good && good.src !== p.brain.src ? good : this.safe;
+        applyCommand(s, { type: 'revertBrain', src: back.src, preset: back.preset, who: p.id }, out);
+        this.hooks.brainFailed?.(e, p.id);
       }
     }
   }
@@ -148,7 +150,7 @@ export class Driver {
       while (n < minutes && canStep(s)) {
         step(s, out);
         n++;
-        if (s.pending) await this.flush(out);
+        if (nextPending(s)) await this.flush(out);
       }
       this.emit(out);
       return n;
@@ -161,20 +163,23 @@ export class Driver {
       const out: EngineEvent[] = [];
       await this.flush(out);
       applyCommand(this.state, cmd, out);
+      if (cmd.type === 'moveIn') this.remember();
+      begin(this.state);
       await this.flush(out);
       this.emit(out);
       return out;
     });
   }
 
-  /** Checks a brain in the sandbox and loads it. Throws BrainError if unusable. */
-  loadBrain(src: string, preset: string | null): Promise<void> {
+  /** Checks a brain in the sandbox and loads it for a person. Throws BrainError if unusable. */
+  loadBrain(src: string, preset: string | null, who: string): Promise<void> {
     return this.enqueue(async () => {
       const out: EngineEvent[] = [];
       await this.flush(out);
-      await this.brain.check(src, buildRequest(this.state, 0));
-      applyCommand(this.state, { type: 'brain', src, preset }, out);
-      this.good = { src, preset };
+      const p = this.state.people.find((x) => x.id === who) ?? this.state.people[0]!;
+      await this.brain.check(src, buildRequest(this.state, p, 0));
+      applyCommand(this.state, { type: 'brain', src, preset, who: p.id }, out);
+      this.good.set(p.id, { src, preset });
       this.emit(out);
     });
   }

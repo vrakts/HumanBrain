@@ -1,10 +1,10 @@
 // Measures lives for balancing: time per action, needs, money.
 // Pure and synchronous, so the same code serves `npm run simulate` and tests.
 
-import { ACTIONS, NEED_IDS, type NeedId, type Traits } from '../content';
+import { ACTIONS, NEED_IDS, type NeedId, type RelationKind, type Traits } from '../content';
 import { applyCommand, begin, newLife, step, timeOf } from './life';
 import { resolveSync, type SyncBrainPort } from './driver';
-import type { EngineEvent } from './state';
+import type { EngineEvent, PersonSpec } from './state';
 
 export const HIGH = 95;
 export const LOW = 15;
@@ -23,16 +23,32 @@ export interface LifeStats {
   timeline?: string[][];
   /** Minute the measurement started. */
   startMinute: number;
+  /** Household health: longest wait for a shared thing, times given up, decisions made. */
+  maxWait: number;
+  gaveUp: number;
+  decisions: number;
+  /** Longest stretch (minutes) without making any decision. */
+  longestIdle: number;
+  /** Relationship at the end, when living with someone. */
+  relation: { closeness: number; trust: number; tension: number; fights: number } | null;
+  /** Minutes of joint actions done by the measured person. */
+  jointMinutes: number;
 }
 
 export interface MeasureOptions {
   seed: number;
-  profile: string;
-  brainSrc: string;
-  days: number;
-  brain: SyncBrainPort;
+  /** One person (shorthand) ... */
+  profile?: string;
+  brainSrc?: string;
   traits?: Traits;
   name?: string;
+  /** ... or a household. */
+  people?: PersonSpec[];
+  relation?: RelationKind;
+  /** Which person to measure (index). */
+  focus?: number;
+  days: number;
+  brain: SyncBrainPort;
   /** Record a timeline of activities (15-minute slots). */
   timeline?: boolean;
   /** Called once per finished day, e.g. to report progress. */
@@ -42,8 +58,11 @@ export interface MeasureOptions {
 export const SLOT_MINUTES = 15;
 
 export function measureLife(o: MeasureOptions): LifeStats {
-  const s = newLife({ seed: o.seed, profile: o.profile, brainSrc: o.brainSrc, preset: null, ...(o.name ? { name: o.name } : {}) });
-  if (o.traits) s.traits = { ...o.traits };
+  const people: PersonSpec[] = o.people ?? [{
+    profile: o.profile ?? 'man', name: o.name ?? '', brainSrc: o.brainSrc ?? '', preset: null, ...(o.traits ? { traits: o.traits } : {}),
+  }];
+  const s = newLife({ seed: o.seed, people, relation: o.relation ?? null });
+  const me = s.people[o.focus ?? 0]!;
   const out: EngineEvent[] = [];
   begin(s);
   resolveSync(s, o.brain, out);
@@ -52,7 +71,10 @@ export function measureLife(o: MeasureOptions): LifeStats {
     days: o.days, weekdays: 0, minutes: {}, weekdayWork: 0, needs,
     money: { start: s.money, end: 0, min: s.money, minutesBroke: 0, endDebt: 0, maxDebt: 0 }, orders: 0,
     startMinute: s.minute,
+    maxWait: 0, gaveUp: 0, decisions: 0, longestIdle: 0, relation: null, jointMinutes: 0,
   };
+  let lastDecision = s.minute;
+  let lastSeen = me.decision;
   if (o.timeline) st.timeline = Array.from({ length: o.days }, () => []);
   for (let d = 0; d < o.days; d++) if (timeOf(s.minute + d * 1440).weekday) st.weekdays++;
   const total = o.days * 1440;
@@ -60,14 +82,20 @@ export function measureLife(o: MeasureOptions): LifeStats {
     if (s.dilemma !== null) applyCommand(s, { type: 'answer', choice: -1 }, out);
     step(s, out);
     resolveSync(s, o.brain, out);
+    for (const e of out) if (e.type === 'decision' && e.who === me.id) st.decisions++;
+    for (const l of s.log) { if (l.minute !== s.minute) break; if (l.msg.k === 'gaveUp' && l.who === me.id) st.gaveUp++; }
     out.length = 0;
-    const what = s.path.length ? 'walking' : s.act!;
+    st.maxWait = Math.max(st.maxWait, me.waiting);
+    if (me.decision !== lastSeen) { lastSeen = me.decision; lastDecision = s.minute; }
+    st.longestIdle = Math.max(st.longestIdle, s.minute - lastDecision);
+    const what = me.path.length ? 'walking' : me.act!;
+    if (!me.path.length && me.act && ACTIONS.find((a) => a.id === me.act)?.joint) st.jointMinutes++;
     st.minutes[what] = (st.minutes[what] ?? 0) + 1;
     if (st.timeline && (i + 1) % SLOT_MINUTES === 0) st.timeline[Math.floor(i / 1440)]!.push(what);
     if ((i + 1) % 1440 === 0) o.onDay?.(Math.floor(i / 1440) + 1);
-    if (s.act === 'work' && !s.path.length && timeOf(s.minute).weekday) st.weekdayWork++;
+    if (me.act === 'work' && !me.path.length && timeOf(s.minute).weekday) st.weekdayWork++;
     for (const n of NEED_IDS) {
-      const v = s.needs[n];
+      const v = me.needs[n];
       needs[n].sum += v;
       if (v > HIGH) needs[n].high++;
       if (v < LOW) needs[n].low++;
@@ -78,6 +106,7 @@ export function measureLife(o: MeasureOptions): LifeStats {
   }
   st.money.end = s.money;
   st.money.endDebt = s.debt;
+  if (s.relation) st.relation = { closeness: s.relation.closeness, trust: s.relation.trust, tension: s.relation.tension, fights: s.relation.fights };
   return st;
 }
 
@@ -92,6 +121,13 @@ export interface Report {
   /** Per need: average value, share of time above HIGH and below LOW. */
   needs: Record<NeedId, { avg: number; high: number; low: number }>;
   money: { avgEnd: number; avgMin: number; brokeShare: number; livesEverBroke: number; livesInDebt: number; avgEndDebt: number };
+  household: {
+    maxWait: number;
+    gaveUpPerDay: number;
+    longestIdle: number;
+    jointHoursPerDay: number;
+    relation: { closeness: number; trust: number; tension: number; fightsPerWeek: number } | null;
+  };
 }
 
 export function summarize(all: LifeStats[]): Report {
@@ -121,6 +157,18 @@ export function summarize(all: LifeStats[]): Report {
       livesEverBroke: all.filter((s) => s.money.min < 1).length / n,
       livesInDebt: all.filter((s) => s.money.maxDebt >= 1).length / n,
       avgEndDebt: all.reduce((a, s) => a + s.money.endDebt, 0) / n,
+    },
+    household: {
+      maxWait: Math.max(0, ...all.map((s) => s.maxWait)),
+      gaveUpPerDay: all.reduce((a, s) => a + s.gaveUp, 0) / (n * days),
+      longestIdle: Math.max(0, ...all.map((s) => s.longestIdle)),
+      jointHoursPerDay: all.reduce((a, s) => a + s.jointMinutes, 0) / 60 / (n * days),
+      relation: all[0]?.relation ? {
+        closeness: all.reduce((a, s) => a + s.relation!.closeness, 0) / n,
+        trust: all.reduce((a, s) => a + s.relation!.trust, 0) / n,
+        tension: all.reduce((a, s) => a + s.relation!.tension, 0) / n,
+        fightsPerWeek: all.reduce((a, s) => a + s.relation!.fights, 0) / n / (days / 7),
+      } : null,
     },
   };
 }

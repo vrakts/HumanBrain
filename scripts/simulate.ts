@@ -16,6 +16,8 @@ const brain = arg('brain', 'normal') as PresetId;
 const which = arg('profile', 'both');
 if (!PRESET_IDS.includes(brain)) throw new Error(`Unknown brain ${brain}. Try: ${PRESET_IDS.join(', ')}`);
 const profiles = which === 'both' ? ['man', 'woman'] : [which];
+/** --household partner|roommate: a man and a woman living together; both are measured. */
+const household = arg('household', '');
 
 const f1 = (v: number) => v.toFixed(1).padStart(5);
 const pct = (v: number) => `${(v * 100).toFixed(0)}%`.padStart(4);
@@ -37,8 +39,24 @@ function print(profile: string, r: Report, ms: number) {
   console.log(`Debt: ${pct(m.livesInDebt)} of lives ever owed money; ${m.avgEndDebt.toFixed(0)} € owed at the end on average`);
 }
 
-for (const profile of profiles) {
-  const t = performance.now();
-  const r = simulate({ lives, days, profile, brainSrc: brainSource(brain, 'en'), brain: localBrain });
-  print(profile, r, performance.now() - t);
+if (!household) {
+  for (const profile of profiles) {
+    const t = performance.now();
+    const r = simulate({ lives, days, profile, brainSrc: brainSource(brain, 'en'), brain: localBrain });
+    print(profile, r, performance.now() - t);
+  }
+} else {
+  const src = brainSource(brain, 'en');
+  const people = [
+    { profile: 'man', name: 'A', brainSrc: src, preset: null },
+    { profile: 'woman', name: 'B', brainSrc: src, preset: null },
+  ];
+  for (const focus of [0, 1]) {
+    const t = performance.now();
+    const r = simulate({ lives, days, people, relation: household as 'partner' | 'roommate', focus, brain: localBrain });
+    print(`${household}, ${people[focus]!.profile}`, r, performance.now() - t);
+    const h = r.household;
+    console.log(`Household: longest wait ${h.maxWait} min, gave up ${h.gaveUpPerDay.toFixed(2)}/day, longest without deciding ${h.longestIdle} min, together ${h.jointHoursPerDay.toFixed(2)} h/day`);
+    if (h.relation) console.log(`Relationship at the end: closeness ${h.relation.closeness.toFixed(0)}, trust ${h.relation.trust.toFixed(0)}, tension ${h.relation.tension.toFixed(0)}, fights ${h.relation.fightsPerWeek.toFixed(2)}/week`);
+  }
 }

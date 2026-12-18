@@ -6,7 +6,7 @@ export function OrdersPanel() {
   const tx = g.text;
   return (
     <>
-      <h2>{tx.t('cmd.title')}</h2>
+      <h2>{g.life.people.length > 1 ? `${tx.name(g.me)}: ` : ''}{tx.t('cmd.title')}</h2>
       <p class="note">{tx.t('cmd.note')}</p>
       <p class="answer" role="status">{g.orderMsg}</p>
       <div class="acts">

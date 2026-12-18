@@ -1,14 +1,15 @@
-import type { Floor, Gender, NeedId, Needs, Traits } from '../content/types';
+import type { Appearance, Floor, Gender, NeedId, Needs, RelationKind, RelationMeter, Traits } from '../content/types';
 import type { ScoreParts } from '../brain/types';
 import type { RngState } from './rng';
 
-/** Why they started something. The UI turns it into words. */
+/** Why someone started something. The UI turns it into words. */
 export type Reason =
   | `need.${NeedId}`
   | 'duty'
   | 'late'
   | 'whim'
   | 'told'
+  | 'invited'
   | 'exhausted'
   | 'hungry'
   | 'broke';
@@ -24,11 +25,24 @@ export type Msg =
   | { k: 'event'; ev: string }
   | { k: 'brain'; preset: string | null }
   | { k: 'brainReverted' }
-  | { k: 'raw'; text: string };
+  | { k: 'raw'; text: string }
+  | { k: 'joined'; act: string; by: string }
+  | { k: 'declined'; act: string; by: string }
+  | { k: 'gaveUp'; act: string }
+  | { k: 'fight'; topic: string }
+  | { k: 'apology'; accepted: boolean }
+  | { k: 'agreement'; id: string; accepted: boolean }
+  | { k: 'agreementOff'; id: string }
+  | { k: 'breach'; id: string }
+  | { k: 'climate'; mode: ClimateMode; target: number }
+  | { k: 'moveIn'; name: string; relation: RelationKind }
+  | { k: 'moveOut'; name: string };
 
 export interface LogEntry {
   minute: number;
   msg: Msg;
+  /** The person it is about, when there is more than one. */
+  who?: string;
 }
 
 export interface Point {
@@ -43,7 +57,7 @@ export interface OptionScore {
   total: number;
   /** Softmax probability of picking it. */
   p: number;
-  /** Score by factor, including `rules` added by the engine. */
+  /** Score by factor, including parts the engine adds (rules, busy, deal, grudge). */
   parts: ScoreParts;
   /** Set when the brain threw for this action (the score then counts as 0). */
   error?: string;
@@ -58,34 +72,15 @@ export interface Decision {
   temperature: number;
 }
 
-export interface Pending {
-  kind: 'decide' | 'order';
-  /** For orders: the action asked for. */
-  act?: string;
-  /** Seed for Math.random inside the brain for this decision. */
-  seed: number;
-}
-
-/** Player actions. Every one is recorded with its minute so a life can be replayed. */
-export type Command =
-  | { type: 'order'; act: string }
-  | { type: 'event'; ev: string }
-  | { type: 'randomDilemma' }
-  | { type: 'answer'; choice: number }
-  | { type: 'traits'; traits: Traits }
-  | { type: 'name'; name: string }
-  | { type: 'auto'; on: boolean }
-  | { type: 'brain'; src: string; preset: string | null }
-  | { type: 'revertBrain'; src: string; preset: string | null }
-  | { type: 'profile'; profile: string }
-  | { type: 'rhythm'; id: string; on: boolean };
-
-export interface HistoryEntry {
-  minute: number;
-  cmd: Command;
-  /** Applied while a decision was pending (only brain reverts). */
-  duringPending?: true;
-}
+export type Pending =
+  /** Choose what to do next. */
+  | { kind: 'decide'; seed: number }
+  /** The player asked for an action: accept or refuse. */
+  | { kind: 'order'; act: string; seed: number }
+  /** Someone invited this person to a joint action: accept or decline. */
+  | { kind: 'invite'; act: string; from: string; seed: number; wasDeciding: boolean }
+  /** Waiting for the answer to one's own invitation (resolved by the other's 'invite'). */
+  | { kind: 'await'; act: string };
 
 export interface RhythmState {
   /** Minute the current cycle started. */
@@ -96,17 +91,12 @@ export interface RhythmState {
   on: boolean;
 }
 
-export interface LifeState {
-  version: number;
-  seed: number;
-  rng: RngState;
+export interface Person {
+  id: string;
   profile: string;
   gender: Gender;
   name: string;
-  minute: number;
-  money: number;
-  /** Owed money. New income pays it off first. */
-  debt: number;
+  appearance: Appearance;
   needs: Needs;
   traits: Traits;
   habits: Record<string, number>;
@@ -114,27 +104,113 @@ export interface LifeState {
   pos: Point;
   path: Point[];
   act: string | null;
-  /** Minutes left of the current action, counted only once there. */
+  /** Minutes left of the current action, counted only once there and not waiting. */
   left: number;
   /** Wellbeing when the action started, to learn habits. */
   well0: number;
   why: Reason;
   decision: Decision | null;
   pending: Pending | null;
-  nextDilemma: number;
-  /** Index into DILEMMAS while one waits for an answer. */
-  dilemma: number | null;
-  auto: boolean;
-  /** Body rhythms by id (see content/rhythms.ts). */
-  rhythms: Record<string, RhythmState>;
   brain: { src: string; preset: string | null };
+  rhythms: Record<string, RhythmState>;
+  /** Minutes waiting for a shared thing someone else is using. */
+  waiting: number;
+  /** Minutes of feeling warmer (blanket). */
+  warmth: number;
+  /** Minutes spent on each action today (reset at midnight). */
+  today: Record<string, number>;
+  /** Recent housework done (fades day by day). */
+  chores: number;
+  /** After a "no", the same invitation cannot be made again until this minute. */
+  snubbed: Record<string, number>;
+}
+
+export interface Relation {
+  kind: RelationKind;
+  closeness: number;
+  trust: number;
+  tension: number;
+  /** After a fight, until someone apologises. */
+  grudge: boolean;
+  /** Where the tension came from, for the topic of a fight. */
+  sources: Record<string, number>;
+  fights: number;
+}
+
+export type ClimateMode = 'off' | 'heat' | 'cool' | 'auto';
+
+export interface Home {
+  /** Indoor temperature, °C. */
+  temp: number;
+  mode: ClimateMode;
+  target: number;
+  /** Who set the thermostat last. */
+  setBy: string | null;
+  /** Minutes the window stays open. */
+  window: number;
+  /** How messy the flat is, 0-100. */
+  mess: number;
+}
+
+/** How a person is set up at the start, or when moving in. */
+export interface PersonSpec {
+  profile: string;
+  name: string;
+  brainSrc: string;
+  preset: string | null;
+  appearance?: Appearance;
+  traits?: Traits;
+}
+
+/** Player actions. Every one is recorded with its minute so a life can be replayed. */
+export type Command =
+  | { type: 'order'; act: string; who?: string }
+  | { type: 'event'; ev: string; who?: string }
+  | { type: 'randomDilemma' }
+  | { type: 'answer'; choice: number }
+  | { type: 'traits'; traits: Traits; who?: string }
+  | { type: 'name'; name: string; who?: string }
+  | { type: 'auto'; on: boolean }
+  | { type: 'brain'; src: string; preset: string | null; who?: string }
+  | { type: 'revertBrain'; src: string; preset: string | null; who?: string }
+  | { type: 'profile'; profile: string; who?: string }
+  | { type: 'rhythm'; id: string; on: boolean; who?: string }
+  | { type: 'appearance'; appearance: Appearance; who?: string }
+  | { type: 'moveIn'; spec: PersonSpec; relation: RelationKind }
+  | { type: 'moveOut'; who: string }
+  | { type: 'relation'; kind: RelationKind }
+  | { type: 'agreement'; id: string; on: boolean };
+
+export interface HistoryEntry {
+  minute: number;
+  cmd: Command;
+  /** Applied while a decision was pending (only brain reverts). */
+  duringPending?: true;
+}
+
+export interface LifeState {
+  version: number;
+  seed: number;
+  rng: RngState;
+  minute: number;
+  /** Shared money and debt. */
+  money: number;
+  debt: number;
+  people: Person[];
+  relation: Relation | null;
+  /** Active agreements (ids into AGREEMENTS). */
+  agreements: string[];
+  home: Home;
+  nextDilemma: number;
+  /** A dilemma waiting for an answer: whose, and which (index into DILEMMAS). */
+  dilemma: { who: string; index: number } | null;
+  auto: boolean;
   log: LogEntry[];
   history: HistoryEntry[];
   /** How this life started, to replay it from `seed` and `history`. */
   origin: {
-    profile: string;
-    name: string;
-    brain: { src: string; preset: string | null };
+    people: PersonSpec[];
+    relation: RelationKind | null;
     /** Set when converted from an older save: replay is not possible then. */
     migratedFrom?: number;
   };
@@ -142,10 +218,10 @@ export interface LifeState {
 
 /** Things that happened in a step, for the UI only. Not saved. */
 export type EngineEvent =
-  | { type: 'say'; say: Say }
-  | { type: 'order'; result: OrderResult }
+  | { type: 'say'; say: Say; who: string }
+  | { type: 'order'; result: OrderResult; who: string }
   | { type: 'dilemma' }
-  | { type: 'decision'; decision: Decision };
+  | { type: 'decision'; decision: Decision; who: string };
 
 export type Say =
   | { k: 'act'; act: string }
@@ -153,11 +229,17 @@ export type Say =
   | { k: 'choice'; dil: string; choice: number }
   | { k: 'event'; ev: string }
   | { k: 'refuse' }
-  | { k: 'brain' };
+  | { k: 'brain' }
+  | { k: 'decline' }
+  | { k: 'fight' }
+  | { k: 'waiting' };
 
 export type OrderResult =
   | { k: 'ok'; act: string }
   | { k: 'refused'; act: string; prefers: string; why: Reason }
   | { k: 'noMoney' }
   | { k: 'wrongTime' }
-  | { k: 'already' };
+  | { k: 'already' }
+  | { k: 'impossible' };
+
+export type { RelationMeter };

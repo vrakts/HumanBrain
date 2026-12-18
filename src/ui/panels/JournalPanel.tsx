@@ -8,7 +8,7 @@ export function JournalPanel() {
       <h2>{tx.t('log.title')}</h2>
       <ul class="log">
         {g.life.log.map((l) => (
-          <li><time>{tx.stamp(l.minute)}</time><span>{tx.msg(l.msg)}</span></li>
+          <li><time>{tx.stamp(l.minute)}</time><span>{tx.entry(l)}</span></li>
         ))}
       </ul>
     </>

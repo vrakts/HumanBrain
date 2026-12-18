@@ -6,9 +6,13 @@ import { startRhythm } from '../engine/body';
 import { brainSource, presetOf, type PresetId } from '../brain/presets';
 import { SAVE_VERSION } from '../engine/life';
 import { seedRng } from '../engine/rng';
-import type { LifeState, LogEntry } from '../engine/state';
+import type { LifeState, LogEntry, Person } from '../engine/state';
+import { newHome } from '../engine/home';
 
 type Raw = Record<string, unknown>;
+/** Old single-person save shapes (v2, v3): loosely typed on purpose. */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Old = Record<string, any>;
 
 export interface Migration {
   from: number;
@@ -65,8 +69,8 @@ const v1to2: Migration = {
     const act = typeof o.act === 'string' && ids.has(o.act) ? o.act : null;
     const dil = typeof o.dil === 'number' && o.dil >= 0 && o.dil < DILEMMAS.length ? o.dil : null;
     const name = typeof o.name === 'string' && o.name !== 'Μάνος' ? o.name : '';
-    // Typed against today's LifeState only for convenience: it is the v2 shape.
-    const life: Omit<LifeState, 'rhythms' | 'debt'> = {
+    // The v2 shape (one person).
+    const life: Old = {
       version: 2,
       seed: ctx.seed >>> 0,
       rng: seedRng(ctx.seed),
@@ -75,8 +79,8 @@ const v1to2: Migration = {
       name,
       minute,
       money: Math.max(0, num(o.money, 0)),
-      needs: needs as LifeState['needs'],
-      traits: traits as LifeState['traits'],
+      needs,
+      traits,
       habits: per(o.habits),
       bored: per(o.bored),
       pos: { x, y: PLACES.floorY[floor] ?? PLACES.floorY[0], floor },
@@ -104,12 +108,12 @@ const v2to3: Migration = {
   from: 2,
   to: 3,
   run(o, ctx) {
-    const life = o as unknown as LifeState;
+    const life = o as Old;
     const profile = PROFILES.find((p) => p.id === life.profile) ?? PROFILES[0]!;
     // Its own generator, so the life's random stream is not touched.
     const rng = seedRng((life.seed ^ ctx.seed ^ 0x5bd1e995) >>> 0);
-    const rhythms: LifeState['rhythms'] = {};
-    for (const id of profile.rhythms) rhythms[id] = startRhythm(id, life.minute, rng);
+    const rhythms: Person['rhythms'] = {};
+    for (const id of profile.rhythms) rhythms[id] = startRhythm(id, life.minute as number, rng);
     const zero = Object.fromEntries(ACTIONS.map((a) => [a.id, 0]));
     return {
       ...o,
@@ -122,7 +126,69 @@ const v2to3: Migration = {
   },
 };
 
-export const MIGRATIONS: readonly Migration[] = [v1to2, v2to3];
+/** v4: a household. The one person becomes people[0]; home climate and relationship added. */
+const v3to4: Migration = {
+  from: 3,
+  to: 4,
+  run(o) {
+    const l = o as Old;
+    const profile = PROFILES.find((p) => p.id === l.profile) ?? PROFILES[0]!;
+    const person: Person = {
+      id: 'p0',
+      profile: profile.id,
+      gender: profile.gender,
+      name: l.name ?? '',
+      appearance: { ...profile.appearance },
+      needs: l.needs,
+      traits: l.traits,
+      habits: l.habits,
+      bored: l.bored,
+      pos: l.pos,
+      path: l.path ?? [],
+      act: l.act ?? null,
+      left: l.left ?? 0,
+      well0: l.well0 ?? 50,
+      why: l.why ?? 'whim',
+      decision: l.decision ?? null,
+      pending: l.pending ?? null,
+      brain: l.brain,
+      rhythms: l.rhythms ?? {},
+      waiting: 0,
+      warmth: 0,
+      today: {},
+      chores: 0,
+      snubbed: {},
+    };
+    const zero = Object.fromEntries(ACTIONS.map((a) => [a.id, 0]));
+    person.habits = { ...zero, ...person.habits };
+    person.bored = { ...zero, ...person.bored };
+    const life: LifeState = {
+      version: 4,
+      seed: l.seed,
+      rng: l.rng,
+      minute: l.minute,
+      money: l.money,
+      debt: l.debt ?? 0,
+      people: [person],
+      relation: null,
+      agreements: [],
+      home: newHome(l.minute),
+      nextDilemma: l.nextDilemma,
+      dilemma: typeof l.dilemma === 'number' ? { who: 'p0', index: l.dilemma } : null,
+      auto: !!l.auto,
+      log: l.log ?? [],
+      history: [],
+      origin: {
+        people: [{ profile: profile.id, name: l.origin?.name ?? '', brainSrc: l.origin?.brain?.src ?? l.brain.src, preset: l.origin?.brain?.preset ?? null }],
+        relation: null,
+        migratedFrom: l.origin?.migratedFrom ?? 3,
+      },
+    };
+    return life as unknown as Raw;
+  },
+};
+
+export const MIGRATIONS: readonly Migration[] = [v1to2, v2to3, v3to4];
 
 /** Upgrades a raw life of any known version to the current one. */
 export function migrate(raw: Raw, ctx: MigrationContext): LifeState {

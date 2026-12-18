@@ -6,10 +6,10 @@ import { BrainError } from '../brain/types';
 import type { CompareResult } from '../brain/compare';
 import { runCompare, type CompareError } from '../brain/compareRunner';
 import { WorkerBrain } from '../brain/workerBrain';
-import { profileById } from '../content';
+import { profileById, type Appearance, type RelationKind } from '../content';
 import { Driver } from '../engine/driver';
 import { newLife } from '../engine/life';
-import type { Command, Decision, EngineEvent, LifeState, Point } from '../engine/state';
+import type { Command, Decision, EngineEvent, LifeState, Person, Point } from '../engine/state';
 import type { Locale } from '../i18n';
 import { files, loadLife, saveLife } from '../storage';
 import { randomSeed } from '../storage/seed';
@@ -31,13 +31,21 @@ export interface CompareState {
   running: boolean;
   progress: { which: 'a' | 'b'; day: number } | null;
   result: CompareResult | null;
-  /** Labels of the brains in the result. */
+  /** Labels of the brains in the result, and whose brain it was. */
   labels: [string, string];
+  who: string;
   error: string;
 }
 
-const DECISION_HISTORY = 30;
+/** Someone moving in, as the player sets them up. */
+export interface NewcomerSpec {
+  profile: string;
+  name: string;
+  appearance: Appearance;
+  relation: RelationKind;
+}
 
+const DECISION_HISTORY = 30;
 const MAX_STEPS_PER_FRAME = 240;
 const BUBBLE_MS = 3500;
 const SAVE_EVERY_MS = 4000;
@@ -54,29 +62,32 @@ export class Game {
   tab: Tab = 'mind';
   ready = false;
 
-  /** Speech bubble, in real time. */
-  bubble = { text: '', until: 0 };
+  /** The person the panels show and orders go to. */
+  who = 'p0';
+
+  /** Speech bubbles, per person, in real time. */
+  bubbles: Record<string, { text: string; until: number }> = {};
   /** Last answer to an order or event, shown in the Orders tab. */
   orderMsg = '';
-  /** Code tab: the editor's draft and the last load message. */
+  /** Code tab: the editor's draft (for the selected person) and the last load message. */
   draft = '';
   codeMsg = '';
   codeBusy = false;
   /** Line of the last brain error, to mark in the editor. */
   codeErrorLine: number | null = null;
 
-  /** Recent decisions, newest first, for the "Why?" tab. Not saved. */
-  decisions: Decision[] = [];
+  /** Recent decisions per person, newest first, for the "Why?" tab. Not saved. */
+  decisions: Record<string, Decision[]> = {};
   /** Which recent decision the "Why?" tab shows (0 = newest). */
   whyIndex = 0;
   /** Option selected in the "Why?" tab, or null for the chosen one. */
   whyOption: string | null = null;
 
-  compare: CompareState = { a: 'current', b: 'workaholic', seed: 0, running: false, progress: null, result: null, labels: ['', ''], error: '' };
+  compare: CompareState = { a: 'current', b: 'workaholic', seed: 0, running: false, progress: null, result: null, labels: ['', ''], who: 'p0', error: '' };
   private cancelCompare: (() => void) | null = null;
 
-  /** Positions before and after the last batch of steps, for smooth drawing. */
-  from: Point = { x: 0, y: 0, floor: 0 };
+  /** Positions before the last batch of steps, per person, for smooth drawing. */
+  from: Record<string, Point> = {};
   private acc = 0;
   private lastSave = 0;
   private lastUi = 0;
@@ -94,8 +105,19 @@ export class Game {
     return this.driver.state;
   }
 
+  /** The selected person. */
+  get me(): Person {
+    return this.life.people.find((p) => p.id === this.who) ?? this.life.people[0]!;
+  }
+
+  /** Words for the selected person (gender, default name). */
   get text(): Text {
-    return Text.for(this.prefs.locale, this.life);
+    return Text.for(this.prefs.locale, this.life, this.me);
+  }
+
+  /** Words about a given person. */
+  textFor(p: Person): Text {
+    return Text.for(this.prefs.locale, this.life, p);
   }
 
   // ------------------------------------------------------------ lifecycle
@@ -110,15 +132,23 @@ export class Game {
     life ??= this.freshLife();
     this.driver = new Driver(life, this.brain, {
       events: (e) => this.onEvents(e),
-      brainFailed: (e) => this.onBrainFailed(e),
+      brainFailed: (e, who) => this.onBrainFailed(e, who),
     }, this.safeBrain());
     await this.driver.replace(life, this.safeBrain());
-    this.from = { ...life.pos };
-    this.draft = life.brain.src;
-    this.compare.seed = life.seed;
-    this.rememberDecision();
+    this.afterSwap();
     this.ready = true;
     this.changed();
+  }
+
+  private afterSwap(): void {
+    const life = this.life;
+    this.who = life.people[0]!.id;
+    this.from = Object.fromEntries(life.people.map((p) => [p.id, { ...p.pos }]));
+    this.draft = this.me.brain.src;
+    this.compare.seed = life.seed;
+    this.decisions = {};
+    this.whyIndex = 0;
+    for (const p of life.people) this.rememberDecision(p.id, p.decision);
   }
 
   private safeBrain() {
@@ -126,22 +156,17 @@ export class Game {
   }
 
   private freshLife(profile = 'man', name = ''): LifeState {
-    const p = profileById(profile);
-    const preset = p.brain as PresetId;
+    const preset = profileById(profile).brain as PresetId;
     return newLife({ seed: randomSeed(), profile, name, brainSrc: brainSource(preset, this.prefs.locale), preset });
   }
 
   async newLife(): Promise<void> {
-    const old = this.life;
-    const life = this.freshLife(old.profile, old.name);
+    const first = this.life.people[0]!;
+    const life = this.freshLife(first.profile, first.name);
     await this.driver.replace(life, this.safeBrain());
-    this.from = { ...life.pos };
-    this.draft = life.brain.src;
+    this.afterSwap();
     this.orderMsg = this.codeMsg = '';
-    this.bubble.until = 0;
-    this.decisions = [];
-    this.rememberDecision();
-    this.compare.seed = life.seed;
+    this.bubbles = {};
     await this.save();
     this.changed();
   }
@@ -149,8 +174,7 @@ export class Game {
   async importFile(file: File): Promise<void> {
     const life = await files.import(file);
     await this.driver.replace(life, this.safeBrain());
-    this.from = { ...life.pos };
-    this.draft = life.brain.src;
+    this.afterSwap();
     await this.save();
     this.changed();
   }
@@ -178,7 +202,7 @@ export class Game {
       this.acc += dt * MINUTES_PER_SECOND[this.speed];
       const n = Math.min(MAX_STEPS_PER_FRAME, Math.floor(this.acc));
       if (n > 0) {
-        this.from = { ...life.pos };
+        for (const p of life.people) this.from[p.id] = { ...p.pos };
         void this.driver.run(n).then(() => {
           // Stopped by a dilemma: drop the rest, the clock waits for the player.
           this.acc = this.life.dilemma !== null ? 0 : Math.max(0, this.acc - n);
@@ -200,6 +224,17 @@ export class Game {
     this.changed();
   }
 
+  select(who: string): void {
+    if (who === this.who || !this.life.people.some((p) => p.id === who)) return;
+    this.who = who;
+    this.draft = this.me.brain.src;
+    this.codeMsg = this.orderMsg = '';
+    this.codeErrorLine = null;
+    this.whyIndex = 0;
+    this.whyOption = null;
+    this.changed();
+  }
+
   // ------------------------------------------------------------ player
 
   async command(cmd: Command): Promise<EngineEvent[]> {
@@ -209,25 +244,45 @@ export class Game {
   }
 
   async order(act: string): Promise<void> {
-    const out = await this.command({ type: 'order', act });
+    const out = await this.command({ type: 'order', act, who: this.who });
     const r = out.find((e) => e.type === 'order');
     if (r?.type === 'order') this.orderMsg = this.text.order(r.result);
     this.changed();
   }
 
   async event(ev: string): Promise<void> {
-    await this.command({ type: 'event', ev });
+    await this.command({ type: 'event', ev, who: this.who });
     this.orderMsg = this.text.t('order.event', { ev: this.text.k(`ev.${ev}`) });
+    this.changed();
+  }
+
+  async moveIn(n: NewcomerSpec): Promise<void> {
+    const preset = profileById(n.profile).brain as PresetId;
+    await this.command({
+      type: 'moveIn',
+      relation: n.relation,
+      spec: { profile: n.profile, name: n.name, appearance: n.appearance, brainSrc: brainSource(preset, this.prefs.locale), preset },
+    });
+    const p = this.life.people.at(-1)!;
+    this.from[p.id] = { ...p.pos };
+    this.rememberDecision(p.id, p.decision);
+  }
+
+  async moveOut(who: string): Promise<void> {
+    await this.command({ type: 'moveOut', who });
+    if (!this.life.people.some((p) => p.id === this.who)) this.select(this.life.people[0]!.id);
+    this.who = this.life.people.some((p) => p.id === this.who) ? this.who : this.life.people[0]!.id;
+    this.draft = this.me.brain.src;
     this.changed();
   }
 
   async loadBrain(src: string): Promise<boolean> {
     this.codeBusy = true;
     this.codeMsg = this.text.t('code.loading');
-    this.changed();
     this.codeErrorLine = null;
+    this.changed();
     try {
-      await this.driver.loadBrain(src, presetOf(src));
+      await this.driver.loadBrain(src, presetOf(src), this.who);
       this.codeMsg = this.text.t('code.ok');
       void this.save();
       return true;
@@ -253,8 +308,9 @@ export class Game {
     this.prefs = { ...this.prefs, ...p };
     savePrefs(this.prefs);
     // Show a ready-made brain's comments in the new language.
-    if (p.locale && p.locale !== before && this.life.brain.preset && this.draft === this.life.brain.src) {
-      this.draft = brainSource(this.life.brain.preset as PresetId, p.locale as Locale);
+    const me = this.me;
+    if (p.locale && p.locale !== before && me.brain.preset && this.draft === me.brain.src) {
+      this.draft = brainSource(me.brain.preset as PresetId, p.locale as Locale);
     }
     this.changed();
   }
@@ -263,27 +319,38 @@ export class Game {
 
   private onEvents(events: EngineEvent[]): void {
     for (const e of events) {
-      if (e.type === 'say') this.say(this.text.say(e.say));
-      if (e.type === 'decision') this.rememberDecision(e.decision);
+      if (e.type === 'say') {
+        const p = this.life.people.find((x) => x.id === e.who);
+        if (p) this.say(p.id, this.textFor(p).say(e.say));
+      }
+      if (e.type === 'decision') this.rememberDecision(e.who, e.decision);
     }
   }
 
-  private onBrainFailed(e: BrainError): void {
+  private onBrainFailed(e: BrainError, who: string): void {
+    if (who !== this.who) return;
     this.codeMsg = this.text.t('code.reverted', { e: this.text.brainError(e.message) });
-    this.draft = this.life.brain.src;
+    this.draft = this.me.brain.src;
     this.changed();
   }
 
-  private rememberDecision(d = this.life.decision): void {
-    if (!d || this.decisions[0] === d) return;
-    this.decisions.unshift(d);
-    if (this.decisions.length > DECISION_HISTORY) this.decisions.length = DECISION_HISTORY;
+  private rememberDecision(who: string, d: Decision | null): void {
+    if (!d) return;
+    const list = (this.decisions[who] ??= []);
+    if (list[0] === d) return;
+    list.unshift(d);
+    if (list.length > DECISION_HISTORY) list.length = DECISION_HISTORY;
     // Keep looking at the same decision if the player went back in history.
-    if (this.whyIndex > 0) this.whyIndex = Math.min(this.whyIndex + 1, this.decisions.length - 1);
+    if (who === this.who && this.whyIndex > 0) this.whyIndex = Math.min(this.whyIndex + 1, list.length - 1);
+  }
+
+  /** Recent decisions of the selected person. */
+  get myDecisions(): Decision[] {
+    return this.decisions[this.who] ?? [];
   }
 
   showDecision(index: number, option: string | null = null): void {
-    this.whyIndex = Math.max(0, Math.min(index, this.decisions.length - 1));
+    this.whyIndex = Math.max(0, Math.min(index, this.myDecisions.length - 1));
     this.whyOption = option;
     this.changed();
   }
@@ -291,13 +358,13 @@ export class Game {
   // ------------------------------------------------------------ compare
 
   brainOf(c: BrainChoice): string {
-    if (c === 'current') return this.life.brain.src;
+    if (c === 'current') return this.me.brain.src;
     if (c === 'draft') return this.draft;
     return brainSource(c, this.prefs.locale);
   }
 
   brainLabel(c: BrainChoice): string {
-    if (c === 'current') return `${this.text.t('lab.current')} (${this.text.preset(this.life.brain.preset)})`;
+    if (c === 'current') return `${this.text.t('lab.current')} (${this.text.preset(this.me.brain.preset)})`;
     if (c === 'draft') return this.text.t('lab.draft');
     return this.text.preset(c);
   }
@@ -311,11 +378,15 @@ export class Game {
     const c = this.compare;
     if (c.running) return;
     const life = this.life;
-    Object.assign(c, { running: true, progress: null, result: null, error: '', labels: [this.brainLabel(c.a), this.brainLabel(c.b)] });
+    const focus = life.people.findIndex((p) => p.id === this.who);
+    Object.assign(c, { running: true, progress: null, result: null, error: '', who: this.who, labels: [this.brainLabel(c.a), this.brainLabel(c.b)] });
     this.changed();
+    const people = life.people.map((p) => ({
+      profile: p.profile, name: p.name, appearance: p.appearance, traits: { ...p.traits }, brainSrc: p.brain.src, preset: p.brain.preset,
+    }));
     const run = runCompare(this.makeCompareWorker, {
-      srcA: this.brainOf(c.a), srcB: this.brainOf(c.b), seed: c.seed, profile: life.profile,
-      traits: { ...life.traits }, name: life.name, days,
+      srcA: this.brainOf(c.a), srcB: this.brainOf(c.b), seed: c.seed, days, people, focus: Math.max(0, focus),
+      ...(life.relation ? { relation: life.relation.kind } : {}),
     }, (which, day) => { c.progress = { which, day }; this.changed(); },
     // Tests may shorten the limit.
     (globalThis as { __compareLimit?: number }).__compareLimit ?? 20_000);
@@ -338,8 +409,8 @@ export class Game {
     this.cancelCompare?.();
   }
 
-  say(text: string, ms = BUBBLE_MS): void {
-    this.bubble = { text, until: performance.now() + ms };
+  say(who: string, text: string, ms = BUBBLE_MS): void {
+    this.bubbles[who] = { text, until: performance.now() + ms };
   }
 
   // ------------------------------------------------------------ subscriptions

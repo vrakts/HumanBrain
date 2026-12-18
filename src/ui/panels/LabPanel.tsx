@@ -41,7 +41,7 @@ export function LabPanel() {
   return (
     <>
       <h2>{tx.t('lab.title')}</h2>
-      <p class="note">{tx.t('lab.note')}</p>
+      <p class="note">{tx.t('lab.note')}{g.life.people.length > 1 ? ` ${tx.t('lab.whose', { name: tx.name(g.me) })}` : ''}</p>
       <div class="lab-pick">{pick('a')}{pick('b')}</div>
       <div class="acts" style={{ alignItems: 'center' }}>
         <span class="note">{tx.t('lab.seed', { seed: c.seed })}</span>
@@ -70,6 +70,14 @@ function Results({ a, b, labels, tx }: { a: LifeStats; b: LifeStats; labels: [st
     [tx.t('lab.wellbeing'), Math.round(wellbeing(na)).toString(), Math.round(wellbeing(nb)).toString()],
     [tx.t('lab.lowest'), `${tx.k(`need.${low(na)}`)} ${Math.round(na[low(na)])}`, `${tx.k(`need.${low(nb)}`)} ${Math.round(nb[low(nb)])}`],
   ];
+  if (a.relation && b.relation) {
+    rows.push(
+      [tx.t('meter.closeness'), String(Math.round(a.relation.closeness)), String(Math.round(b.relation.closeness))],
+      [tx.t('meter.tension'), String(Math.round(a.relation.tension)), String(Math.round(b.relation.tension))],
+      [tx.t('lab.fights'), String(a.relation.fights), String(b.relation.fights)],
+      [tx.t('lab.together'), (a.jointMinutes / 60 / a.days).toFixed(1), (b.jointMinutes / 60 / b.days).toFixed(1)],
+    );
+  }
   const ha = hoursByGroup(a), hb = hoursByGroup(b);
   const max = Math.max(1, ...Object.values(ha), ...Object.values(hb));
   return (

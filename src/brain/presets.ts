@@ -13,6 +13,9 @@ interface Comments {
   effort: string;
   memory: string;
   body: string;
+  people: string;
+  home: string;
+  temp: string;
   yours: string;
   presets: Record<Exclude<PresetId, 'normal'>, string>;
 }
@@ -25,6 +28,9 @@ const COMMENTS: Record<BrainLocale, Comments> = {
     effort: '3. EFFORT: laziness has an opinion',
     memory: '4. MEMORY: what turned out well before',
     body: '5. BODY: what the body asks for today',
+    people: '6. PEOPLE: doing things together',
+    home: '   The flat: someone has to tidy up',
+    temp: '7. TEMPERATURE: too cold or too hot?',
     yours: 'YOUR PART',
     presets: {
       workaholic: 'Never clocks out',
@@ -40,6 +46,9 @@ const COMMENTS: Record<BrainLocale, Comments> = {
     effort: '3. ΚΟΠΟΣ: η τεμπελιά έχει γνώμη',
     memory: '4. ΜΝΗΜΗ: ό,τι βγήκε σε καλό',
     body: '5. ΣΩΜΑ: τι ζητάει σήμερα το σώμα',
+    people: '6. ΑΝΘΡΩΠΟΙ: πράγματα μαζί με τον άλλον',
+    home: '   Το σπίτι: κάποιος πρέπει να μαζέψει',
+    temp: '7. ΘΕΡΜΟΚΡΑΣΙΑ: κρυώνει ή ζεσταίνεται;',
     yours: 'ΤΟ ΔΙΚΟ ΣΟΥ ΚΟΜΜΑΤΙ',
     presets: {
       workaholic: 'Δεν σχολάει ποτέ',
@@ -66,7 +75,7 @@ export function brainSource(preset: PresetId, locale: BrainLocale): string {
   return `function score(a, me, t) {
   // ${c.intro[0]}
   // ${c.intro[1]}
-  const why = { need: 0, clock: 0, money: 0, effort: 0, habit: 0, bored: 0, body: 0, mine: 0 };
+  const why = { need: 0, clock: 0, money: 0, effort: 0, habit: 0, bored: 0, body: 0, people: 0, home: 0, temp: 0, mine: 0 };
 
   // ${c.needs[0]}
   // ${c.needs[1]}
@@ -108,6 +117,25 @@ export function brainSource(preset: PresetId, locale: BrainLocale): string {
 
   // ${c.body}
   why.body += me.body.wants[a.id] || 0;
+
+  // ${c.people}
+  if (a.joint && me.relation) {
+    const r = me.relation;
+    why.people += 8 + 25 * (me.traits.sociable - 0.5) - r.tension / 4;
+    if (r.kind === "partner") why.people += 6;
+    if (a.afterFight)
+      why.people += r.tension / 2 + 20 - 40 * me.traits.stubborn;
+  }
+
+  // ${c.home}
+  if (a.cleans)
+    why.home += (me.mess - 35) * (0.4 + me.traits.discipline / 2);
+
+  // ${c.temp}
+  if (me.temp.feel === "cold" && a.warms)
+    why.temp += 8 + 8 * me.temp.off;
+  if (me.temp.feel === "hot" && a.cools)
+    why.temp += 8 + 8 * me.temp.off;
 
 ${yours}
   return why;

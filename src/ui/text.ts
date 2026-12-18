@@ -6,18 +6,23 @@ import { TIMEOUT } from '../brain/workerBrain';
 import type { Gender } from '../content/types';
 import { hasText, translate, type Locale, type Params, type TextKey } from '../i18n';
 import { timeOf } from '../engine/life';
-import type { LifeState, Msg, OrderResult, Reason, Say } from '../engine/state';
+import type { LifeState, LogEntry, Msg, OrderResult, Person, Reason, Say } from '../engine/state';
 
 export class Text {
   constructor(
     readonly locale: Locale,
     readonly gender: Gender,
-    private defaultName: string,
+    private life: LifeState | null = null,
   ) {}
 
-  static for(locale: Locale, life: LifeState): Text {
-    const p = profileById(life.profile);
-    return new Text(locale, life.gender, translate(locale, p.nameKey as TextKey));
+  /** Words about a person (their grammatical gender). */
+  static for(locale: Locale, life: LifeState, p: Person = life.people[0]!): Text {
+    return new Text(locale, p.gender, life);
+  }
+
+  /** The same words, about someone else. */
+  about(p: Person): Text {
+    return new Text(this.locale, p.gender, this.life);
   }
 
   t(key: TextKey, params?: Params): string {
@@ -29,8 +34,15 @@ export class Text {
     return hasText(key) ? this.t(key, params) : key;
   }
 
-  name(life: LifeState): string {
-    return life.name || this.defaultName;
+  /** A person's name, or their profile's default name. */
+  name(p: Pick<Person, 'name' | 'profile'>): string {
+    return p.name || translate(this.locale, profileById(p.profile).nameKey as TextKey);
+  }
+
+  /** Name of a person in this life by id ("?" if they moved out). */
+  nameOf(id: string): string {
+    const p = this.life?.people.find((x) => x.id === id);
+    return p ? this.name(p) : '?';
   }
 
   act(id: string): string {
@@ -61,7 +73,7 @@ export class Text {
   }
 
   /** "Monday 07:30, €120" */
-  header(life: LifeState): string {
+  header(life: LifeState = this.life!): string {
     const t = timeOf(life.minute);
     const clock = this.t('app.clock', { day: this.k(`day.${(t.day - 1) % 7}`), time: this.clock(life.minute), money: this.money(life.money) });
     return life.debt >= 0.5 ? `${clock} (${this.t('app.debt', { debt: this.money(life.debt) })})` : clock;
@@ -72,8 +84,27 @@ export class Text {
     return `${this.t('day.short', { d: timeOf(minute).day })}, ${this.clock(minute)}`;
   }
 
+  /** A journal line; with two people, who it is about comes first. */
+  entry(l: LogEntry): string {
+    const p = l.who ? this.life?.people.find((x) => x.id === l.who) : undefined;
+    const t = p ? this.about(p) : this;
+    const text = t.msg(l.msg);
+    return p ? `${this.name(p)}: ${text}` : text;
+  }
+
   msg(m: Msg): string {
     switch (m.k) {
+      case 'joined': return this.t('log.joined', { act: this.act(m.act), by: this.nameOf(m.by) });
+      case 'declined': return this.t('log.declined', { act: this.act(m.act) });
+      case 'gaveUp': return this.t('log.gaveUp', { act: this.act(m.act) });
+      case 'fight': return this.t('log.fight', { topic: this.k(`topic.${m.topic}`) });
+      case 'apology': return this.t(m.accepted ? 'log.apologyOk' : 'log.apologyNo');
+      case 'agreement': return this.t(m.accepted ? 'log.agreementOk' : 'log.agreementNo', { deal: this.k(`deal.${m.id}.name`) });
+      case 'agreementOff': return this.t('log.agreementOff', { deal: this.k(`deal.${m.id}.name`) });
+      case 'breach': return this.t('log.breach', { deal: this.k(`deal.${m.id}.name`) });
+      case 'climate': return this.t('log.climate', { target: m.target.toFixed(1), mode: this.k(`climate.${m.mode}`) });
+      case 'moveIn': return this.t('log.moveIn', { name: m.name || this.t('household.someone'), rel: this.k(`rel.${m.relation}`) });
+      case 'moveOut': return this.t('log.moveOut', { name: m.name || this.t('household.someone') });
       case 'start': return this.t('log.start', { act: this.act(m.act), why: this.reason(m.why) });
       case 'rent': return this.t('log.rent', { amount: m.amount });
       case 'rentShort': return this.t('log.rentShort', { amount: m.amount });
@@ -102,6 +133,9 @@ export class Text {
       case 'event': return hasText(`say.${s.ev}`) ? this.k(`say.${s.ev}`) : this.t('say.event', { ev: this.k(`ev.${s.ev}`) });
       case 'refuse': return this.t('say.refuse');
       case 'brain': return this.t('say.brain');
+      case 'decline': return this.t('say.decline');
+      case 'fight': return this.t('say.fight');
+      case 'waiting': return this.t('say.waiting');
     }
   }
 
@@ -112,6 +146,7 @@ export class Text {
       case 'noMoney': return this.t('order.noMoney');
       case 'wrongTime': return this.t('order.wrongTime');
       case 'already': return this.t('order.already');
+      case 'impossible': return this.t('order.impossible');
     }
   }
 

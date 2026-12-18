@@ -26,6 +26,7 @@ export type Pose = 'stand' | 'lie' | 'sofa' | 'sit';
 export type ActionGroup = 'sleep' | 'work' | 'food' | 'fun' | 'care' | 'rest' | 'growth';
 export const ACTION_GROUPS: readonly (ActionGroup | 'move')[] = ['sleep', 'work', 'food', 'fun', 'care', 'rest', 'growth', 'move'];
 
+
 export interface ActionDef {
   id: string;
   group: ActionGroup;
@@ -61,6 +62,91 @@ export interface ActionDef {
   screen?: string;
   /** Animation while doing it. */
   anim?: 'busy' | 'walk';
+  /** Done together: the other person is invited and may say no. */
+  joint?: boolean;
+  /** Joint action only for partners. */
+  partnerOnly?: boolean;
+  /** Only possible after a fight (e.g. an apology). */
+  afterFight?: boolean;
+  /** Changes to the relationship over the whole duration, while both take part. */
+  relation?: Partial<Record<RelationMeter, number>>;
+  /** A shared thing only one person can use at a time (bathroom, PC, stove). */
+  resource?: string;
+  /** Loud: bothers someone sleeping. */
+  noisy?: boolean;
+  /** Helps when feeling cold / hot (the brain sees these). */
+  warms?: boolean;
+  cools?: boolean;
+  /** Side effects when finished. */
+  effect?: {
+    /** Set the thermostat to this person's comfort. */
+    climate?: 'mine';
+    /** Open the window for this many minutes. */
+    window?: number;
+    /** Feel warmer (a blanket) for this many minutes. */
+    warmth?: number;
+    /** Tidy the flat by this much. */
+    clean?: number;
+  };
+  /** Makes the flat messier by this much (cooking, eating). */
+  mess?: number;
+  /** Tidies up (the brain sees this). */
+  cleans?: boolean;
+}
+
+export type RelationMeter = 'closeness' | 'trust' | 'tension';
+export type RelationKind = 'roommate' | 'partner';
+
+export interface RelationDef {
+  kind: RelationKind;
+  start: Record<RelationMeter, number>;
+  /** Where the second person does some actions instead (a roommate sleeps on the sofa bed). */
+  spots: Record<string, { x: number; floor: Floor; pose?: Pose }>;
+}
+
+/** A house rule both can agree on. Breaking it costs trust. */
+export interface AgreementDef {
+  id: string;
+  /** Actions it limits. */
+  acts: string[];
+  /** When the limit applies (all given conditions must hold). */
+  when: {
+    moneyBelow?: number;
+    /** Hours, wrapping past midnight when from > to. */
+    hourFrom?: number;
+    hourTo?: number;
+    otherAsleep?: boolean;
+    /** Minutes already spent today on these actions. */
+    usedTodayOver?: number;
+  };
+  /** Score penalty the engine adds for breaking it. */
+  penalty: number;
+  /** The thermostat follows a shared setting while this holds. */
+  sharedClimate?: boolean;
+}
+
+export interface ClimateDef {
+  /** Day of the year the life starts on (1 = 1 January). */
+  startDay: number;
+  /** Yearly average, half-swing, and the day of the year it peaks. */
+  mean: number;
+  yearSwing: number;
+  peakDay: number;
+  /** Half-swing over a day, peaking mid-afternoon. */
+  daySwing: number;
+  /** A flat is this much warmer than outside. */
+  houseOffset: number;
+  /** Share of the gap to outside closed per minute (closed / open window). */
+  leak: number;
+  leakOpen: number;
+  /** Degrees per minute the heater / air conditioning can move. */
+  deviceRate: number;
+  /** Cost per hour while heating or cooling. */
+  costPerHour: number;
+  /** Degrees a blanket is worth. */
+  blanket: number;
+  /** Extra calm decay per degree outside one's comfort. */
+  discomfortCalm: number;
 }
 
 export interface ChoiceDef {
@@ -114,6 +200,8 @@ export interface ProfileDef {
   brain: string;
   /** Body rhythms this profile has (ids into RHYTHMS). */
   rhythms: string[];
+  /** Comfortable indoor temperature range, in °C. */
+  comfort: [number, number];
 }
 
 /** One phase of a rhythm, by day of the cycle (1-based, inclusive). */
@@ -144,6 +232,8 @@ export interface RhythmDef {
 export interface EconomyDef {
   /** Daily rent and bills, taken at midnight. */
   dailyRent: number;
+  /** Extra bills per day for each person beyond the first (food staples, water, power). */
+  extraPersonBills: number;
   /** Calm lost when the rent cannot be paid in full. */
   unpaidRentCalm: number;
 }

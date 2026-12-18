@@ -3,12 +3,12 @@ import { activePhases } from '../../engine/body';
 import type { OptionScore } from '../../engine/state';
 import { useGame } from '../hooks';
 
-const PART_ORDER = ['need', 'clock', 'money', 'effort', 'habit', 'bored', 'body', 'mine', 'brain', 'rules'];
+const PART_ORDER = ['need', 'clock', 'money', 'effort', 'habit', 'bored', 'body', 'temp', 'people', 'home', 'mine', 'brain', 'busy', 'deal', 'grudge', 'rules'];
 
 export function MindPanel() {
   const g = useGame();
   const tx = g.text;
-  const life = g.life;
+  const life = g.me;
   const d = life.decision;
   let opts: OptionScore[] = d ? d.options.slice(0, RULES.topOptions) : [];
   if (d && !opts.some((o) => o.id === d.chosen)) {
@@ -26,7 +26,7 @@ export function MindPanel() {
       <p class="why">
         {life.act ? tx.t('mind.now', { name: tx.name(life), act: tx.act(life.act), why: tx.reason(life.why) }) : tx.t('mind.thinking')}
       </p>
-      {activePhases(life).map((a) => (
+      {activePhases(g.life, life).map((a) => (
         <p class="note body">{tx.t('mind.body', { phase: tx.k(`rhythm.${a.rhythm}.${a.phase.id}`), day: a.day, days: a.days })}</p>
       ))}
       <div class="opts">

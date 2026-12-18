@@ -21,21 +21,21 @@ describe('orders', () => {
   it('a stubborn person refuses when something else matters much more', () => {
     const s = makeLife(1, { brainSrc: tvLover });
     s.minute = at(1, 10);
-    s.traits.stubborn = 1; // refuses above a gap of 40
+    s.people[0]!.traits.stubborn = 1; // refuses above a gap of 40
     const r = order(s, 'walk');
     expect(r).toMatchObject({ k: 'refused', act: 'walk', prefers: 'tv' });
-    expect(s.act).toBe('tv');
+    expect(s.people[0]!.act).toBe('tv');
     expect(s.log[0]!.msg).toEqual({ k: 'refused', act: 'walk' });
   });
 
   it('an easygoing person obeys the same order', () => {
     const s = makeLife(1, { brainSrc: tvLover });
     s.minute = at(1, 10);
-    s.traits.stubborn = 0; // refuses only above a gap of 130
+    s.people[0]!.traits.stubborn = 0; // refuses only above a gap of 130
     expect(order(s, 'walk')).toEqual({ k: 'ok', act: 'walk' });
-    expect(s.act).toBe('walk');
-    expect(s.why).toBe('told');
-    expect(s.decision!.chosen).toBe('walk');
+    expect(s.people[0]!.act).toBe('walk');
+    expect(s.people[0]!.why).toBe('told');
+    expect(s.people[0]!.decision!.chosen).toBe('walk');
   });
 
   it('cannot do what they cannot afford', () => {

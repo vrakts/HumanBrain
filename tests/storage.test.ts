@@ -53,17 +53,17 @@ describe('migration from the prototype', () => {
     const s = deserialize(JSON.stringify(proto), 77);
     expect(s.version).toBe(SAVE_VERSION);
     expect(s.seed).toBe(77);
-    expect(s.name).toBe(''); // default name
+    expect(s.people[0]!.name).toBe(''); // default name
     expect(s.minute).toBe(1000);
     expect(s.money).toBe(55.5);
-    expect(s.needs.social).toBe(30);
-    expect(s.traits.stubborn).toBe(0.9);
-    expect(s.habits.tv).toBe(3);
-    expect(s.habits.sleep).toBe(0);
-    expect(s.act).toBe('cook');
-    expect(s.pos).toEqual({ x: 74, y: 250, floor: 1 }); // where they were walking to
+    expect(s.people[0]!.needs.social).toBe(30);
+    expect(s.people[0]!.traits.stubborn).toBe(0.9);
+    expect(s.people[0]!.habits.tv).toBe(3);
+    expect(s.people[0]!.habits.sleep).toBe(0);
+    expect(s.people[0]!.act).toBe('cook');
+    expect(s.people[0]!.pos).toEqual({ x: 74, y: 250, floor: 1 }); // where they were walking to
     expect(s.auto).toBe(true);
-    expect(presetOf(s.brain.src)).toBe('workaholic');
+    expect(presetOf(s.people[0]!.brain.src)).toBe('workaholic');
     expect(s.log[0]).toEqual({ minute: 16 * 60 + 40, msg: { k: 'raw', text: 'Μαγείρεμα: πεινάει.' } });
     expect(s.origin.migratedFrom).toBe(1);
   });
@@ -76,14 +76,14 @@ describe('migration from the prototype', () => {
 
   it('a v2 save gets rhythms and the new action', () => {
     const s = deserialize(proto, 1);
-    expect(s.rhythms).toEqual({});
-    expect(s.habits.heatpad).toBe(0);
+    expect(s.people[0]!.rhythms).toEqual({});
+    expect(s.people[0]!.habits.heatpad).toBe(0);
   });
 
   it('keeps a custom prototype brain (it returns a plain number)', () => {
     const s = deserialize({ ...proto, brain: 'Δικό σου' }, 1);
-    expect(s.brain).toEqual({ src: proto.src, preset: null });
+    expect(s.people[0]!.brain).toEqual({ src: proto.src, preset: null });
     runSync(s, 60, localBrain);
-    expect(s.decision?.options[0]!.parts).toHaveProperty('brain');
+    expect(s.people[0]!.decision?.options[0]!.parts).toHaveProperty('brain');
   });
 });

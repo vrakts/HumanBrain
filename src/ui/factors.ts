@@ -3,12 +3,21 @@
 
 import { ACTION_GROUPS, actionById } from '../content';
 
-export const FACTORS = ['need', 'clock', 'money', 'effort', 'habit', 'bored', 'body', 'mine'] as const;
+/** Eight colour slots, never more: related parts share one. */
+export const FACTORS = ['need', 'clock', 'money', 'effort', 'memory', 'body', 'people', 'mine'] as const;
 
-/** Old number-returning brains report one 'brain' part: shown as "your code". */
+const FOLD: Record<string, string> = {
+  habit: 'memory', bored: 'memory',
+  temp: 'body',
+  home: 'people',
+  // Old number-returning brains report one 'brain' part: shown as "your code".
+  brain: 'mine',
+  // Parts the engine adds are grey.
+  busy: 'rules', deal: 'rules', grudge: 'rules',
+};
+
 export function factorOf(part: string): string {
-  if (part === 'brain') return 'mine';
-  return part;
+  return FOLD[part] ?? part;
 }
 
 export function groupOf(activity: string): (typeof ACTION_GROUPS)[number] {

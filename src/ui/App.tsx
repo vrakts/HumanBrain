@@ -1,5 +1,6 @@
 import { useEffect } from 'preact/hooks';
 import { NEED_IDS } from '../content';
+import { feeling, outside } from '../engine/home';
 import { Scene } from '../scene/Scene';
 import type { Speed, Tab } from './game';
 import { useFrame, useGame } from './hooks';
@@ -8,8 +9,8 @@ import { CodePanel } from './panels/CodePanel';
 import { JournalPanel } from './panels/JournalPanel';
 import { LabPanel } from './panels/LabPanel';
 import { MindPanel } from './panels/MindPanel';
-import { WhyPanel } from './panels/WhyPanel';
 import { OrdersPanel } from './panels/OrdersPanel';
+import { WhyPanel } from './panels/WhyPanel';
 import { Tabs } from './Tabs';
 
 export function App() {
@@ -42,7 +43,9 @@ export function App() {
           <Dilemma />
           <div class="pad">
             <Speeds />
+            <People />
             <Needs />
+            <Bond />
           </div>
         </section>
         <section class="pad">
@@ -60,10 +63,10 @@ function Panel({ tab }: { tab: Tab }) {
   switch (tab) {
     case 'mind': return <MindPanel />;
     case 'why': return <WhyPanel />;
-    case 'lab': return <LabPanel />;
     case 'cmd': return <OrdersPanel />;
     case 'char': return <CharacterPanel />;
     case 'code': return <CodePanel />;
+    case 'lab': return <LabPanel />;
     case 'log': return <JournalPanel />;
   }
 }
@@ -71,28 +74,40 @@ function Panel({ tab }: { tab: Tab }) {
 function LiveScene() {
   const g = useFrame();
   const now = performance.now();
+  const life = g.life;
+  const tx = g.text;
+  const bubbles = Object.fromEntries(life.people.map((p) => {
+    const b = g.bubbles[p.id];
+    return [p.id, b && now < b.until ? b.text : null];
+  }));
+  const names = life.people.map((p) => tx.name(p)).join(', ');
   return (
     <Scene
-      life={g.life}
+      life={life}
       from={g.from}
       progress={g.progress}
-      running={g.speed > 0 && g.life.dilemma === null}
-      bubble={now < g.bubble.until ? g.bubble.text : null}
-      label={g.text.t('scene.label', { name: g.text.name(g.life) })}
+      running={g.speed > 0 && life.dilemma === null}
+      bubbles={bubbles}
+      label={tx.t('scene.label', { name: names })}
+      hud={tx.t('home.temp', { inside: life.home.temp.toFixed(1), outside: outside(life.minute).toFixed(0) })}
+      selected={g.who}
+      onSelect={(id) => g.select(id)}
     />
   );
 }
 
 function Dilemma() {
   const g = useGame();
-  const i = g.life.dilemma;
-  if (i === null) return null;
-  const tx = g.text;
-  const d = tx.dilemma(i);
+  const dl = g.life.dilemma;
+  if (dl === null) return null;
+  const p = g.life.people.find((x) => x.id === dl.who) ?? g.life.people[0]!;
+  const tx = g.textFor(p);
+  const d = tx.dilemma(dl.index);
   const answer = (choice: number) => void g.command({ type: 'answer', choice });
+  const q = g.life.people.length > 1 ? `${tx.name(p)}: ${d.q}` : d.q;
   return (
-    <div class="dilemma" role="region" aria-live="polite" aria-label={d.q}>
-      <h2>{d.q}</h2>
+    <div class="dilemma" role="region" aria-live="polite" aria-label={q}>
+      <h2>{q}</h2>
       <div>
         {d.choices.map((c, k) => <button onClick={() => answer(k)}>{c}</button>)}
         <button class="self" onClick={() => answer(-1)}>{tx.t('dil.self')}</button>
@@ -114,12 +129,26 @@ function Speeds() {
   );
 }
 
+/** Whose needs and mind the panels show (only with two people). */
+function People() {
+  const g = useGame();
+  if (g.life.people.length < 2) return null;
+  return (
+    <div class="people" role="group" aria-label={g.text.t('who.label')} style={{ marginTop: '14px' }}>
+      {g.life.people.map((p) => (
+        <button aria-pressed={g.who === p.id} onClick={() => g.select(p.id)}>{g.text.name(p)}</button>
+      ))}
+    </div>
+  );
+}
+
 function Needs() {
   const g = useGame();
+  const me = g.me;
   return (
     <div class="needs">
       {NEED_IDS.map((n) => {
-        const v = Math.round(g.life.needs[n]);
+        const v = Math.round(me.needs[n]);
         return (
           <div class={v < 25 ? 'low' : ''}>
             <div class="row"><span id={`need-${n}`}>{g.text.k(`need.${n}`)}</span><b>{v}</b></div>
@@ -129,6 +158,43 @@ function Needs() {
           </div>
         );
       })}
+    </div>
+  );
+}
+
+/** The relationship and the flat: meters, thermostat, mess. */
+function Bond() {
+  const g = useGame();
+  const life = g.life;
+  const tx = g.text;
+  const r = life.relation;
+  const [a, b] = life.people;
+  const h = life.home;
+  const feel = life.people.map((p) => g.textFor(p).t('home.feels', { name: tx.name(p), feel: tx.k(`feel.${feeling(life, p).feel}`) })).join(' · ');
+  return (
+    <div class="bond">
+      {r && a && b && (
+        <>
+          <h2 style={{ fontSize: '16px' }}>{tx.t('bond.title', { a: tx.name(a), b: tx.name(b), rel: tx.k(`rel.${r.kind}`) })}</h2>
+          {r.grudge && <p><span class="badge">{tx.t('bond.grudge')}</span></p>}
+          <div class="meters">
+            {(['closeness', 'trust', 'tension'] as const).map((k) => {
+              const v = Math.round(r[k]);
+              return (
+                <div class={k}>
+                  <div class="row"><span id={`bond-${k}`}>{tx.k(`meter.${k}`)}</span><b>{v}</b></div>
+                  <div class="bar" role="meter" aria-labelledby={`bond-${k}`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={v}><i style={{ width: `${v}%` }} /></div>
+                </div>
+              );
+            })}
+          </div>
+        </>
+      )}
+      <p class="note">
+        {h.mode !== 'off' ? `${tx.t('home.device', { target: h.target.toFixed(1), mode: tx.k(`climate.${h.mode}`) })} · ` : ''}
+        {feel}
+        {r ? ` · ${tx.t('home.mess', { v: Math.round(h.mess) })}` : ''}
+      </p>
     </div>
   );
 }

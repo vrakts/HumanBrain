@@ -3,7 +3,7 @@
 
 import { RHYTHMS, TRAIT_IDS, profileById, type NeedId, type RhythmDef, type RhythmPhaseDef, type Traits } from '../content';
 import { nextInt, type RngState } from './rng';
-import type { LifeState, RhythmState } from './state';
+import type { LifeState, Person, RhythmState } from './state';
 
 const rhythmById = (id: string): RhythmDef => {
   const r = RHYTHMS.find((x) => x.id === id);
@@ -19,14 +19,14 @@ export function startRhythm(id: string, minute: number, rng: RngState): RhythmSt
   return { start: dayStart - nextInt(rng, days) * 1440, days, on: true };
 }
 
-/** Starts any rhythm the profile has and the life does not track yet. */
-export function ensureRhythms(s: LifeState): void {
-  for (const id of profileById(s.profile).rhythms) s.rhythms[id] ??= startRhythm(id, s.minute, s.rng);
+/** Starts any rhythm the profile has and the person does not track yet. */
+export function ensureRhythms(s: LifeState, p: Person): void {
+  for (const id of profileById(p.profile).rhythms) p.rhythms[id] ??= startRhythm(id, s.minute, s.rng);
 }
 
 /** Moves to the next cycle when the current one is over. */
-export function advanceRhythms(s: LifeState): void {
-  for (const [id, st] of Object.entries(s.rhythms)) {
+export function advanceRhythms(s: LifeState, p: Person): void {
+  for (const [id, st] of Object.entries(p.rhythms)) {
     while (s.minute >= st.start + st.days * 1440) {
       const r = rhythmById(id);
       st.start += st.days * 1440;
@@ -49,10 +49,10 @@ export interface ActivePhase {
 }
 
 /** Phases active now, for rhythms this profile has and the player left on. */
-export function activePhases(s: LifeState): ActivePhase[] {
+export function activePhases(s: LifeState, p: Person): ActivePhase[] {
   const out: ActivePhase[] = [];
-  for (const id of profileById(s.profile).rhythms) {
-    const st = s.rhythms[id];
+  for (const id of profileById(p.profile).rhythms) {
+    const st = p.rhythms[id];
     if (!st?.on) continue;
     const day = Math.floor((s.minute - st.start) / 1440) + 1;
     const phase = rhythmById(id).phases.find((p) => inPhase(p, day, st.days));
@@ -62,15 +62,15 @@ export function activePhases(s: LifeState): ActivePhase[] {
 }
 
 /** Decay multiplier for a need: profile times active phases. */
-export function decayFactor(s: LifeState, n: NeedId, phases = activePhases(s)): number {
-  let k = profileById(s.profile).decay[n] ?? 1;
+export function decayFactor(s: LifeState, p: Person, n: NeedId, phases = activePhases(s, p)): number {
+  let k = profileById(p.profile).decay[n] ?? 1;
   for (const a of phases) k *= a.phase.decay?.[n] ?? 1;
   return k;
 }
 
 /** Traits as they act right now (base plus phase changes). */
-export function effectiveTraits(s: LifeState, phases = activePhases(s)): Traits {
-  const t = { ...s.traits };
+export function effectiveTraits(s: LifeState, p: Person, phases = activePhases(s, p)): Traits {
+  const t = { ...p.traits };
   for (const a of phases) for (const k of TRAIT_IDS) t[k] = Math.max(0, Math.min(1, t[k] + (a.phase.traits?.[k] ?? 0)));
   return t;
 }
