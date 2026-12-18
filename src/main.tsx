@@ -13,7 +13,10 @@ import { App } from './ui/App';
 import { Game } from './ui/game';
 import { GameContext } from './ui/hooks';
 
-const game = new Game(() => new Worker(new URL('./brain/worker.ts', import.meta.url), { type: 'module' }));
+const game = new Game(
+  () => new Worker(new URL('./brain/worker.ts', import.meta.url), { type: 'module' }),
+  () => new Worker(new URL('./brain/compareWorker.ts', import.meta.url), { type: 'module' }),
+);
 
 render(
   <GameContext.Provider value={game}>

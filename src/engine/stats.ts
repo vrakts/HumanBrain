@@ -1,7 +1,7 @@
 // Measures lives for balancing: time per action, needs, money.
 // Pure and synchronous, so the same code serves `npm run simulate` and tests.
 
-import { ACTIONS, NEED_IDS, type NeedId } from '../content';
+import { ACTIONS, NEED_IDS, type NeedId, type Traits } from '../content';
 import { applyCommand, begin, newLife, step, timeOf } from './life';
 import { resolveSync, type SyncBrainPort } from './driver';
 import type { EngineEvent } from './state';
@@ -19,6 +19,10 @@ export interface LifeStats {
   needs: Record<NeedId, { sum: number; high: number; low: number }>;
   money: { start: number; end: number; min: number; minutesBroke: number; endDebt: number; maxDebt: number };
   orders: number;
+  /** What they were doing at the end of each 15-minute slot, per day (only when asked). */
+  timeline?: string[][];
+  /** Minute the measurement started. */
+  startMinute: number;
 }
 
 export interface MeasureOptions {
@@ -27,10 +31,19 @@ export interface MeasureOptions {
   brainSrc: string;
   days: number;
   brain: SyncBrainPort;
+  traits?: Traits;
+  name?: string;
+  /** Record a timeline of activities (15-minute slots). */
+  timeline?: boolean;
+  /** Called once per finished day, e.g. to report progress. */
+  onDay?: (day: number) => void;
 }
 
+export const SLOT_MINUTES = 15;
+
 export function measureLife(o: MeasureOptions): LifeStats {
-  const s = newLife({ seed: o.seed, profile: o.profile, brainSrc: o.brainSrc, preset: null });
+  const s = newLife({ seed: o.seed, profile: o.profile, brainSrc: o.brainSrc, preset: null, ...(o.name ? { name: o.name } : {}) });
+  if (o.traits) s.traits = { ...o.traits };
   const out: EngineEvent[] = [];
   begin(s);
   resolveSync(s, o.brain, out);
@@ -38,7 +51,9 @@ export function measureLife(o: MeasureOptions): LifeStats {
   const st: LifeStats = {
     days: o.days, weekdays: 0, minutes: {}, weekdayWork: 0, needs,
     money: { start: s.money, end: 0, min: s.money, minutesBroke: 0, endDebt: 0, maxDebt: 0 }, orders: 0,
+    startMinute: s.minute,
   };
+  if (o.timeline) st.timeline = Array.from({ length: o.days }, () => []);
   for (let d = 0; d < o.days; d++) if (timeOf(s.minute + d * 1440).weekday) st.weekdays++;
   const total = o.days * 1440;
   for (let i = 0; i < total; i++) {
@@ -48,6 +63,8 @@ export function measureLife(o: MeasureOptions): LifeStats {
     out.length = 0;
     const what = s.path.length ? 'walking' : s.act!;
     st.minutes[what] = (st.minutes[what] ?? 0) + 1;
+    if (st.timeline && (i + 1) % SLOT_MINUTES === 0) st.timeline[Math.floor(i / 1440)]!.push(what);
+    if ((i + 1) % 1440 === 0) o.onDay?.(Math.floor(i / 1440) + 1);
     if (s.act === 'work' && !s.path.length && timeOf(s.minute).weekday) st.weekdayWork++;
     for (const n of NEED_IDS) {
       const v = s.needs[n];

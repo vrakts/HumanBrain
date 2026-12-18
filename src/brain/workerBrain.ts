@@ -34,7 +34,7 @@ export class WorkerBrain implements BrainPort {
       clearTimeout(wt.timer);
       this.waiting.delete(m.id);
       if (m.ok) wt.resolve(m.res);
-      else wt.reject(new BrainError(m.kind, m.message));
+      else wt.reject(new BrainError(m.kind, m.message, m.line));
     };
     w.onerror = (e) => {
       e.preventDefault();

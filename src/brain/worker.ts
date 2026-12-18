@@ -18,6 +18,7 @@ self.onmessage = (e: MessageEvent<WorkerRequest>) => {
     }
   } catch (err) {
     const kind = err instanceof BrainError ? err.kind : 'compile';
-    post({ id: m.id, ok: false, kind, message: (err as Error)?.message ?? String(err) });
+    const line = err instanceof BrainError ? err.line : undefined;
+    post({ id: m.id, ok: false, kind, message: (err as Error)?.message ?? String(err), ...(line ? { line } : {}) });
   }
 };

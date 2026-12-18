@@ -6,7 +6,9 @@ import { useFrame, useGame } from './hooks';
 import { CharacterPanel } from './panels/CharacterPanel';
 import { CodePanel } from './panels/CodePanel';
 import { JournalPanel } from './panels/JournalPanel';
+import { LabPanel } from './panels/LabPanel';
 import { MindPanel } from './panels/MindPanel';
+import { WhyPanel } from './panels/WhyPanel';
 import { OrdersPanel } from './panels/OrdersPanel';
 import { Tabs } from './Tabs';
 
@@ -57,6 +59,8 @@ export function App() {
 function Panel({ tab }: { tab: Tab }) {
   switch (tab) {
     case 'mind': return <MindPanel />;
+    case 'why': return <WhyPanel />;
+    case 'lab': return <LabPanel />;
     case 'cmd': return <OrdersPanel />;
     case 'char': return <CharacterPanel />;
     case 'code': return <CodePanel />;

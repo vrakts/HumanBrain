@@ -106,6 +106,56 @@ test('switches to Greek and to a woman', async ({ page }) => {
 test('tabs work with the keyboard', async ({ page }) => {
   await page.getByRole('tab', { name: 'Mind' }).focus();
   await page.keyboard.press('ArrowRight');
-  await expect(page.getByRole('tab', { name: 'Orders' })).toHaveAttribute('aria-selected', 'true');
-  await expect(page.getByRole('tab', { name: 'Orders' })).toBeFocused();
+  await expect(page.getByRole('tab', { name: 'Why?' })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByRole('tab', { name: 'Why?' })).toBeFocused();
+});
+
+test('the editor colours code and marks the line of an error', async ({ page }) => {
+  await page.getByRole('tab', { name: 'Code' }).click();
+  await expect(page.locator('.editor .tk-keyword').first()).toHaveText('function');
+  await page.locator('#src').fill('function score(a) {\n  let s = 0;\n  s += nope.x;\n  return s;\n}');
+  await page.locator('#src').press('Control+Enter');
+  await expect(page.locator('.msg')).toContainText('line 3');
+  await expect(page.locator('.gutter .err')).toHaveText('3');
+});
+
+test('the Why tab explains the last decision', async ({ page }) => {
+  await page.getByRole('tab', { name: 'Why?' }).click();
+  const act = await page.evaluate(() => (window as unknown as { __game: { life: { decision: { chosen: string } } } }).__game.life.decision.chosen);
+  await expect(page.locator('.why-row.chosen')).toHaveCount(1);
+  expect(await page.locator('.why-row').count()).toBeGreaterThan(10);
+  await expect(page.locator('.why-table')).toContainText('Total');
+  // Picking another option shows its numbers.
+  const other = page.locator('.why-row:not(.chosen)').first();
+  await other.click();
+  await expect(other).toHaveAttribute('aria-pressed', 'true');
+  expect(act).toBeTruthy();
+});
+
+test('two brains live the same week side by side', async ({ page }) => {
+  await page.getByRole('tab', { name: 'Compare' }).click();
+  await page.getByLabel('Brain B').selectOption('sunday');
+  await page.getByRole('button', { name: 'Live the week twice' }).click();
+  await expect(page.locator('.lab-table')).toBeVisible({ timeout: 15000 });
+  await expect(page.locator('.lab-table')).toContainText('Sunday forever');
+  await expect(page.locator('.day')).toHaveCount(7);
+});
+
+test('a brain that hangs in the comparison is stopped with a message', async ({ page }) => {
+  await page.getByRole('tab', { name: 'Code' }).click();
+  await page.locator('#src').fill('function score(a, me, t) {\n  if (t.day >= 2) while (true) {}\n  return 0;\n}');
+  await page.getByRole('tab', { name: 'Compare' }).click();
+  await page.getByLabel('Brain B').selectOption('draft');
+  // Shorten the limit for the test.
+  await page.evaluate(() => { (window as unknown as { __compareLimit: number }).__compareLimit = 1500; });
+  await page.getByRole('button', { name: 'Live the week twice' }).click();
+  await expect(page.locator('.msg')).toContainText('endless loop', { timeout: 10000 });
+  await expect(page.locator('.msg')).toContainText('Editor draft');
+  // The game still runs.
+  const m = (await life(page)).minute;
+  await page.getByRole('button', { name: 'Turbo' }).click();
+  await page.waitForTimeout(800);
+  await clearDilemma(page);
+  await page.waitForTimeout(800);
+  expect((await life(page)).minute).toBeGreaterThan(m);
 });

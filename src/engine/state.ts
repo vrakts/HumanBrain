@@ -144,7 +144,8 @@ export interface LifeState {
 export type EngineEvent =
   | { type: 'say'; say: Say }
   | { type: 'order'; result: OrderResult }
-  | { type: 'dilemma' };
+  | { type: 'dilemma' }
+  | { type: 'decision'; decision: Decision };
 
 export type Say =
   | { k: 'act'; act: string }

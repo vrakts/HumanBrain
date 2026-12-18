@@ -1,7 +1,7 @@
 import type { Tab } from './game';
 import { useGame } from './hooks';
 
-const TABS: Tab[] = ['mind', 'cmd', 'char', 'code', 'log'];
+const TABS: Tab[] = ['mind', 'why', 'cmd', 'code', 'lab', 'char', 'log'];
 
 /** ARIA tabs: arrow keys, Home and End move between them. */
 export function Tabs() {

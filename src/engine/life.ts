@@ -278,6 +278,7 @@ export function resolve(s: LifeState, res: ScoreResponse, out: EngineEvent[]): v
       return;
     }
     s.decision = { minute: s.minute, chosen: a.id, why: 'told', options, temperature: T };
+    out.push({ type: 'decision', decision: s.decision });
     start(s, a, 'told', out);
     out.push({ type: 'order', result: { k: 'ok', act: a.id } });
     return;
@@ -292,6 +293,7 @@ export function resolve(s: LifeState, res: ScoreResponse, out: EngineEvent[]): v
   const a = actionById(chosen.id);
   const why = reasonFor(s, a);
   s.decision = { minute: s.minute, chosen: a.id, why, options, temperature: T };
+  out.push({ type: 'decision', decision: s.decision });
   start(s, a, why, out);
 }
 

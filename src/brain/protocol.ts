@@ -4,4 +4,4 @@ export type WorkerRequest = { id: number; type: 'score' | 'check'; src: string; 
 
 export type WorkerResponse =
   | { id: number; ok: true; res?: ScoreResponse }
-  | { id: number; ok: false; kind: BrainErrorKind; message: string };
+  | { id: number; ok: false; kind: BrainErrorKind; message: string; line?: number };

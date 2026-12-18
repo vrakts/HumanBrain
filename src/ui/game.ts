@@ -3,11 +3,13 @@
 
 import { brainSource, presetOf, type PresetId } from '../brain/presets';
 import { BrainError } from '../brain/types';
+import type { CompareResult } from '../brain/compare';
+import { runCompare, type CompareError } from '../brain/compareRunner';
 import { WorkerBrain } from '../brain/workerBrain';
 import { profileById } from '../content';
 import { Driver } from '../engine/driver';
 import { newLife } from '../engine/life';
-import type { Command, EngineEvent, LifeState, Point } from '../engine/state';
+import type { Command, Decision, EngineEvent, LifeState, Point } from '../engine/state';
 import type { Locale } from '../i18n';
 import { files, loadLife, saveLife } from '../storage';
 import { randomSeed } from '../storage/seed';
@@ -17,7 +19,24 @@ import { Text } from './text';
 /** Game minutes per real second, per speed. Speed never changes the outcome. */
 export const MINUTES_PER_SECOND = [0, 3, 14, 70] as const;
 export type Speed = 0 | 1 | 2 | 3;
-export type Tab = 'mind' | 'cmd' | 'char' | 'code' | 'log';
+export type Tab = 'mind' | 'why' | 'cmd' | 'char' | 'code' | 'lab' | 'log';
+
+/** A brain to compare: a ready-made one, the one in use, or the editor's draft. */
+export type BrainChoice = PresetId | 'current' | 'draft';
+
+export interface CompareState {
+  a: BrainChoice;
+  b: BrainChoice;
+  seed: number;
+  running: boolean;
+  progress: { which: 'a' | 'b'; day: number } | null;
+  result: CompareResult | null;
+  /** Labels of the brains in the result. */
+  labels: [string, string];
+  error: string;
+}
+
+const DECISION_HISTORY = 30;
 
 const MAX_STEPS_PER_FRAME = 240;
 const BUBBLE_MS = 3500;
@@ -43,6 +62,18 @@ export class Game {
   draft = '';
   codeMsg = '';
   codeBusy = false;
+  /** Line of the last brain error, to mark in the editor. */
+  codeErrorLine: number | null = null;
+
+  /** Recent decisions, newest first, for the "Why?" tab. Not saved. */
+  decisions: Decision[] = [];
+  /** Which recent decision the "Why?" tab shows (0 = newest). */
+  whyIndex = 0;
+  /** Option selected in the "Why?" tab, or null for the chosen one. */
+  whyOption: string | null = null;
+
+  compare: CompareState = { a: 'current', b: 'workaholic', seed: 0, running: false, progress: null, result: null, labels: ['', ''], error: '' };
+  private cancelCompare: (() => void) | null = null;
 
   /** Positions before and after the last batch of steps, for smooth drawing. */
   from: Point = { x: 0, y: 0, floor: 0 };
@@ -52,7 +83,10 @@ export class Game {
   private uiListeners = new Set<Listener>();
   private frameListeners = new Set<Listener>();
 
-  constructor(makeWorker: () => Worker) {
+  constructor(
+    makeWorker: () => Worker,
+    private makeCompareWorker: () => Worker,
+  ) {
     this.brain = new WorkerBrain(makeWorker);
   }
 
@@ -81,6 +115,8 @@ export class Game {
     await this.driver.replace(life, this.safeBrain());
     this.from = { ...life.pos };
     this.draft = life.brain.src;
+    this.compare.seed = life.seed;
+    this.rememberDecision();
     this.ready = true;
     this.changed();
   }
@@ -103,6 +139,9 @@ export class Game {
     this.draft = life.brain.src;
     this.orderMsg = this.codeMsg = '';
     this.bubble.until = 0;
+    this.decisions = [];
+    this.rememberDecision();
+    this.compare.seed = life.seed;
     await this.save();
     this.changed();
   }
@@ -186,6 +225,7 @@ export class Game {
     this.codeBusy = true;
     this.codeMsg = this.text.t('code.loading');
     this.changed();
+    this.codeErrorLine = null;
     try {
       await this.driver.loadBrain(src, presetOf(src));
       this.codeMsg = this.text.t('code.ok');
@@ -193,7 +233,9 @@ export class Game {
       return true;
     } catch (e) {
       const m = e instanceof BrainError ? e.message : String(e);
-      this.codeMsg = this.text.t('code.error', { e: this.text.brainError(m) });
+      this.codeErrorLine = e instanceof BrainError ? e.line ?? null : null;
+      const where = this.codeErrorLine ? ` ${this.text.t('code.line', { line: this.codeErrorLine })}` : '';
+      this.codeMsg = this.text.t('code.error', { e: this.text.brainError(m) + where });
       return false;
     } finally {
       this.codeBusy = false;
@@ -222,6 +264,7 @@ export class Game {
   private onEvents(events: EngineEvent[]): void {
     for (const e of events) {
       if (e.type === 'say') this.say(this.text.say(e.say));
+      if (e.type === 'decision') this.rememberDecision(e.decision);
     }
   }
 
@@ -229,6 +272,70 @@ export class Game {
     this.codeMsg = this.text.t('code.reverted', { e: this.text.brainError(e.message) });
     this.draft = this.life.brain.src;
     this.changed();
+  }
+
+  private rememberDecision(d = this.life.decision): void {
+    if (!d || this.decisions[0] === d) return;
+    this.decisions.unshift(d);
+    if (this.decisions.length > DECISION_HISTORY) this.decisions.length = DECISION_HISTORY;
+    // Keep looking at the same decision if the player went back in history.
+    if (this.whyIndex > 0) this.whyIndex = Math.min(this.whyIndex + 1, this.decisions.length - 1);
+  }
+
+  showDecision(index: number, option: string | null = null): void {
+    this.whyIndex = Math.max(0, Math.min(index, this.decisions.length - 1));
+    this.whyOption = option;
+    this.changed();
+  }
+
+  // ------------------------------------------------------------ compare
+
+  brainOf(c: BrainChoice): string {
+    if (c === 'current') return this.life.brain.src;
+    if (c === 'draft') return this.draft;
+    return brainSource(c, this.prefs.locale);
+  }
+
+  brainLabel(c: BrainChoice): string {
+    if (c === 'current') return `${this.text.t('lab.current')} (${this.text.preset(this.life.brain.preset)})`;
+    if (c === 'draft') return this.text.t('lab.draft');
+    return this.text.preset(c);
+  }
+
+  setCompare(p: Partial<Pick<CompareState, 'a' | 'b' | 'seed'>>): void {
+    Object.assign(this.compare, p);
+    this.changed();
+  }
+
+  async runCompare(days = 7): Promise<void> {
+    const c = this.compare;
+    if (c.running) return;
+    const life = this.life;
+    Object.assign(c, { running: true, progress: null, result: null, error: '', labels: [this.brainLabel(c.a), this.brainLabel(c.b)] });
+    this.changed();
+    const run = runCompare(this.makeCompareWorker, {
+      srcA: this.brainOf(c.a), srcB: this.brainOf(c.b), seed: c.seed, profile: life.profile,
+      traits: { ...life.traits }, name: life.name, days,
+    }, (which, day) => { c.progress = { which, day }; this.changed(); },
+    // Tests may shorten the limit.
+    (globalThis as { __compareLimit?: number }).__compareLimit ?? 20_000);
+    this.cancelCompare = run.cancel;
+    try {
+      c.result = await run.promise;
+    } catch (e) {
+      const err = e as CompareError;
+      const who = err.which ? c.labels[err.which === 'a' ? 0 : 1] : '';
+      c.error = err.message === 'cancelled' ? '' : this.text.t('lab.error', { brain: who, e: this.text.brainError(err.message) });
+    } finally {
+      c.running = false;
+      c.progress = null;
+      this.cancelCompare = null;
+      this.changed();
+    }
+  }
+
+  stopCompare(): void {
+    this.cancelCompare?.();
   }
 
   say(text: string, ms = BUBBLE_MS): void {

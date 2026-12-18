@@ -22,8 +22,13 @@ export type Floor = 0 | 1 | 2;
 
 export type Pose = 'stand' | 'lie' | 'sofa' | 'sit';
 
+/** What kind of activity it is, for summaries and charts. */
+export type ActionGroup = 'sleep' | 'work' | 'food' | 'fun' | 'care' | 'rest' | 'growth';
+export const ACTION_GROUPS: readonly (ActionGroup | 'move')[] = ['sleep', 'work', 'food', 'fun', 'care', 'rest', 'growth', 'move'];
+
 export interface ActionDef {
   id: string;
+  group: ActionGroup;
   /** Where it happens, in scene units (0..400) on a floor. */
   x: number;
   floor: Floor;

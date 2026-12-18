@@ -50,7 +50,7 @@ describe('brain sandbox', () => {
 
   it('a runtime error affects only that action', () => {
     const { results } = runBrain('function score(a){ if (a.id === "tv") throw Error("boom"); return 1 }', req());
-    expect(results.filter((r) => 'error' in r)).toEqual([{ error: 'boom' }]);
+    expect(results.filter((r) => 'error' in r)).toEqual([{ error: 'boom', line: 1 }]);
   });
 
   it('cannot change the person', () => {
@@ -69,5 +69,17 @@ describe('brain sandbox', () => {
   it('hides page globals', () => {
     const { results } = runBrain('function score(){ return typeof document === "undefined" && typeof self === "undefined" ? 1 : 0 }', req());
     expect(results[0]).toEqual({ parts: { brain: 1 } });
+  });
+});
+
+describe('error lines', () => {
+  it('a runtime error reports its line in the player source', () => {
+    const src = 'function score(a) {\n  let s = 0;\n  s += nope.x;\n  return s;\n}';
+    try {
+      checkBrain(src, req());
+      throw new Error('should fail');
+    } catch (e) {
+      expect((e as BrainError).line).toBe(3);
+    }
   });
 });

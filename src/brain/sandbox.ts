@@ -70,6 +70,14 @@ export function toParts(v: unknown): ScoreParts | null {
   return null;
 }
 
+/** Line in the player's source where an error happened, from the stack. */
+export function errorLine(e: unknown): number | undefined {
+  const stack = (e as Error)?.stack ?? '';
+  // new Function puts two header lines before the body.
+  const m = /<anonymous>:(\d+):\d+/.exec(stack);
+  return m ? Number(m[1]) - 2 : undefined;
+}
+
 export function runBrain(src: string, req: ScoreRequest): ScoreResponse {
   const fn = compileBrain(src).withSeed(req.seed);
   const results: ScoreResult[] = req.actions.map((a) => {
@@ -77,7 +85,9 @@ export function runBrain(src: string, req: ScoreRequest): ScoreResponse {
       const parts = toParts(fn(structuredClone(a), structuredClone(req.me), { ...req.t }));
       return parts ? { parts } : { error: NOT_NUMBER };
     } catch (e) {
-      return { error: (e as Error)?.message ?? String(e) };
+      const line = errorLine(e);
+      const msg = (e as Error)?.message ?? String(e);
+      return line ? { error: msg, line } : { error: msg };
     }
   });
   return { results };
@@ -89,7 +99,7 @@ export function checkBrain(src: string, req: ScoreRequest): void {
   results.forEach((r, i) => {
     if ('error' in r) {
       const id = req.actions[i]?.id ?? '?';
-      throw new BrainError('compile', r.error === NOT_NUMBER ? `${NOT_NUMBER}:${id}` : `${r.error} (${id})`);
+      throw new BrainError('compile', r.error === NOT_NUMBER ? `${NOT_NUMBER}:${id}` : `${r.error} (${id})`, r.line);
     }
   });
 }

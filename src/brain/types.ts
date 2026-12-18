@@ -57,7 +57,7 @@ export interface ScoreRequest {
   seed: number;
 }
 
-export type ScoreResult = { parts: ScoreParts } | { error: string };
+export type ScoreResult = { parts: ScoreParts } | { error: string; line?: number };
 
 export interface ScoreResponse {
   results: ScoreResult[];
@@ -69,6 +69,8 @@ export class BrainError extends Error {
   constructor(
     readonly kind: BrainErrorKind,
     message: string,
+    /** Line in the player's source, when known (1-based). */
+    readonly line?: number,
   ) {
     super(message);
     this.name = 'BrainError';
