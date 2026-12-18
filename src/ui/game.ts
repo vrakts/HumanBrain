@@ -9,11 +9,12 @@ import { WorkerBrain } from '../brain/workerBrain';
 import { profileById, type Appearance, type RelationKind } from '../content';
 import { Driver } from '../engine/driver';
 import { newLife } from '../engine/life';
-import type { Command, Decision, EngineEvent, LifeState, Person, Point } from '../engine/state';
+import type { Command, Decision, EngineEvent, LifeState, LogEntry, Person, Point } from '../engine/state';
 import type { Locale } from '../i18n';
-import { files, loadLife, saveLife } from '../storage';
+import { deleteLife, files, listLives, loadCurrent, loadLifeById, newLifeId, saveLife, type LifeMeta } from '../storage';
 import { randomSeed } from '../storage/seed';
 import { loadPrefs, savePrefs, type Prefs } from './prefs';
+import { Sound, type Cue } from './sound';
 import { Text } from './text';
 
 /** Game minutes per real second, per speed. Speed never changes the outcome. */
@@ -98,11 +99,39 @@ export class Game {
   private uiListeners = new Set<Listener>();
   private frameListeners = new Set<Listener>();
 
+  readonly sound: Sound;
+  /** Newest journal line already heard, to play cues for new ones only. */
+  private heard: LogEntry | undefined;
+
   constructor(
     makeWorker: () => Worker,
     private makeCompareWorker: () => Worker,
   ) {
     this.brain = new WorkerBrain(makeWorker);
+    this.sound = new Sound(this.prefs.sound);
+  }
+
+  /** Plays the most important cue among journal lines written since last time. */
+  private listen(): void {
+    const log = this.life.log;
+    const fresh: LogEntry[] = [];
+    for (const l of log) { if (l === this.heard) break; fresh.push(l); }
+    this.heard = log[0];
+    const kinds = new Set<string>(fresh.map((l) => l.msg.k));
+    const good = ['promoted', 'hired', 'goalDone', 'rebuy', 'joined'];
+    const bad = ['fired', 'bailiff', 'letter', 'warned', 'accident', 'rentShort'];
+    let cue: Cue | null = null;
+    if (kinds.has('fight')) cue = 'fight';
+    else if (bad.some((k) => kinds.has(k))) cue = 'bad';
+    else if (good.some((k) => kinds.has(k))) cue = 'good';
+    else if (kinds.has('declined')) cue = 'decline';
+    else if (kinds.has('start') && this.speed > 0 && this.speed < 3) cue = 'blip';
+    if (cue) this.sound.play(cue);
+  }
+
+  setSound(on: boolean): void {
+    this.sound.enabled = on;
+    this.setPrefs({ sound: on });
   }
 
   get life(): LifeState {
@@ -126,14 +155,32 @@ export class Game {
 
   // ------------------------------------------------------------ lifecycle
 
+  /** Which saved life is being played, and all saved lives. */
+  lifeId = '';
+  lives: LifeMeta[] = [];
+  /** True on the very first visit (no saved life): show the introduction. */
+  firstVisit = false;
+  /** Open dialog, if any. */
+  dialog: 'lives' | 'intro' | null = null;
+
+  openDialog(d: 'lives' | 'intro' | null): void {
+    this.dialog = d;
+    this.changed();
+  }
+
   async start(): Promise<void> {
     let life: LifeState | null = null;
     try {
-      life = await loadLife();
+      const cur = await loadCurrent();
+      if (cur) { life = cur.life; this.lifeId = cur.id; }
     } catch (e) {
       console.warn('Could not load the saved life', e);
     }
-    life ??= this.freshLife();
+    if (!life) {
+      life = this.freshLife();
+      this.lifeId = newLifeId();
+      this.firstVisit = true;
+    }
     this.driver = new Driver(life, this.brain, {
       events: (e) => this.onEvents(e),
       brainFailed: (e, who) => this.onBrainFailed(e, who),
@@ -141,7 +188,49 @@ export class Game {
     await this.driver.replace(life, this.safeBrain());
     this.afterSwap();
     this.ready = true;
+    if (!this.prefs.introSeen) this.dialog = 'intro';
+    await this.save();
     this.changed();
+  }
+
+  async refreshLives(): Promise<void> {
+    await this.save();
+    try {
+      this.lives = await listLives();
+    } catch {
+      this.lives = [];
+    }
+    this.changed();
+  }
+
+  /** Saves this life and continues another one. */
+  async switchLife(id: string): Promise<void> {
+    if (id === this.lifeId) return;
+    await this.save();
+    const life = await loadLifeById(id);
+    if (!life) return;
+    await this.swapTo(id, life);
+  }
+
+  async deleteLife(id: string): Promise<void> {
+    await deleteLife(id);
+    if (id === this.lifeId) {
+      const rest = (await listLives()).filter((m) => m.id !== id);
+      const next = rest[0] && (await loadLifeById(rest[0].id));
+      if (next) await this.swapTo(rest[0]!.id, next);
+      else await this.swapTo(newLifeId(), this.freshLife());
+    }
+    await this.refreshLives();
+  }
+
+  private async swapTo(id: string, life: LifeState): Promise<void> {
+    await this.driver.replace(life, this.safeBrain());
+    this.lifeId = id;
+    this.afterSwap();
+    this.orderMsg = this.codeMsg = '';
+    this.bubbles = {};
+    await this.save();
+    await this.refreshLives();
   }
 
   private afterSwap(): void {
@@ -154,6 +243,7 @@ export class Game {
     this.whyIndex = 0;
     this.week = null;
     this.weeksSeen = this.weeksDone;
+    this.heard = life.log[0];
     for (const p of life.people) this.rememberDecision(p.id, p.decision);
   }
 
@@ -166,33 +256,29 @@ export class Game {
     return newLife({ seed: randomSeed(), profile, name, brainSrc: brainSource(preset, this.prefs.locale), preset });
   }
 
-  async newLife(): Promise<void> {
-    const first = this.life.people[0]!;
-    const life = this.freshLife(first.profile, first.name);
-    await this.driver.replace(life, this.safeBrain());
-    this.afterSwap();
-    this.orderMsg = this.codeMsg = '';
-    this.bubbles = {};
+  /** A new life in a new slot; the current one stays saved. */
+  async newLife(profile?: string): Promise<void> {
     await this.save();
-    this.changed();
+    const first = this.life.people[0]!;
+    await this.swapTo(newLifeId(), this.freshLife(profile ?? first.profile, profile ? '' : first.name));
   }
 
+  /** An imported file becomes a new saved life. */
   async importFile(file: File): Promise<void> {
     const life = await files.import(file);
-    await this.driver.replace(life, this.safeBrain());
-    this.afterSwap();
     await this.save();
-    this.changed();
+    await this.swapTo(newLifeId(), life);
   }
 
   exportFile(): void {
-    files.export(this.life);
+    files.export(this.life, this.life.people.map((p) => this.text.name(p)).join('-').toLowerCase() || undefined);
   }
 
   async save(): Promise<void> {
     this.lastSave = performance.now();
+    if (!this.lifeId) return;
     try {
-      await saveLife(this.life);
+      await saveLife(this.lifeId, this.life);
     } catch (e) {
       console.warn('Could not save', e);
     }
@@ -212,6 +298,8 @@ export class Game {
         void this.driver.run(n).then(() => {
           // Stopped by a dilemma: drop the rest, the clock waits for the player.
           this.acc = this.life.dilemma !== null ? 0 : Math.max(0, this.acc - n);
+          this.listen();
+          if (this.life.dilemma !== null) this.sound.play('dilemma');
           if (this.life.dilemma !== null || now - this.lastUi > UI_EVERY_MS) this.changed();
         });
       }
@@ -262,6 +350,8 @@ export class Game {
 
   async command(cmd: Command): Promise<EngineEvent[]> {
     const out = await this.driver.command(cmd);
+    this.listen();
+    if (out.some((e) => e.type === 'dilemma')) this.sound.play('dilemma');
     this.changed();
     return out;
   }

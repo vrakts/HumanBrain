@@ -1,4 +1,4 @@
-import { useRef, useState } from 'preact/hooks';
+import { useState } from 'preact/hooks';
 import { AGREEMENTS, PROFILES, TRAIT_IDS, profileById, type Appearance, type RelationKind, type TraitId } from '../../content';
 import { agreeChance } from '../../engine/life';
 import { LOCALES, translate } from '../../i18n';
@@ -25,25 +25,10 @@ export function CharacterPanel() {
   const g = useGame();
   const tx = g.text;
   const me = g.me;
-  const [sureReset, askReset] = useSure();
-  const [fileMsg, setFileMsg] = useState('');
+
   const [traits, setTraits] = useState<Record<string, number> | null>(null);
-  const fileRef = useRef<HTMLInputElement>(null);
   const shown = traits ?? me.traits;
   const who = me.id;
-
-  const onFile = async (e: Event) => {
-    const input = e.target as HTMLInputElement;
-    const f = input.files?.[0];
-    input.value = '';
-    if (!f) return;
-    try {
-      await g.importFile(f);
-      setFileMsg(g.text.t('char.imported'));
-    } catch (err) {
-      setFileMsg(g.text.t('char.importFailed', { e: (err as Error).message }));
-    }
-  };
 
   return (
     <>
@@ -98,15 +83,7 @@ export function CharacterPanel() {
         <input type="checkbox" checked={g.life.auto} onChange={(e) => void g.command({ type: 'auto', on: (e.target as HTMLInputElement).checked })} />
         {tx.t('char.auto')}
       </label>
-      <button onClick={() => askReset() && void g.newLife()}>{sureReset ? tx.t('char.sure') : tx.t('char.reset')}</button>
-
-      <h2>{tx.t('char.saves')}</h2>
-      <div class="acts">
-        <button onClick={() => g.exportFile()}>{tx.t('char.export')}</button>
-        <button onClick={() => fileRef.current?.click()}>{tx.t('char.import')}</button>
-        <input ref={fileRef} type="file" accept="application/json,.json" hidden onChange={(e) => void onFile(e)} />
-      </div>
-      <p class="note" role="status">{fileMsg}</p>
+      <button onClick={() => g.openDialog('lives')}>{tx.t('lives.open')}</button>
       <p class="note">{tx.t('char.seed', { seed: g.life.seed })}</p>
 
       <h2>{tx.t('char.settings')}</h2>

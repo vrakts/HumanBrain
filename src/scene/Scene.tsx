@@ -50,7 +50,7 @@ function place(life: LifeState, p: PersonState, from: Point | undefined, progres
   const next = p.path[0];
   const dir = next && next.x < p.pos.x ? -1 : 1;
   const walking = !there && !!next && running;
-  const anim = walking ? 'walk' : there && running && a?.anim && p.waiting === 0 ? a.anim : '';
+  const anim = walking ? 'walk' : there && running && a?.anim && p.waiting === 0 ? a.anim : running && pose === 'stand' ? 'idle' : '';
   const eyes = !(isAsleep(p) || (there && a?.id === 'nap'));
   return { p, x, y, tf, dir, anim, eyes, head: pose === 'lie' ? y - 24 : y - 70 };
 }
@@ -66,6 +66,8 @@ export function Scene({ life, from, progress, running, bubbles, label, hud, sele
   const dev = deviceRunning(life.home);
   const mess = life.home.mess;
   const many = life.people.length > 1;
+  const doing = (id: string) => life.people.some((p) => p.act === id && isThere(p) && p.waiting === 0);
+  const watching = doing('tv') || doing('movie');
   const liftY = (drawn.find((d) => d.p.pos.x === 200) ?? drawn[0])?.p.pos.y ?? 148;
 
   return (
@@ -94,6 +96,14 @@ export function Scene({ life, from, progress, running, bubbles, label, hud, sele
             return <rect x={r.x} y={r.y} width={r.w} height={r.h} opacity={lit ? 0 : (1 - day) * (r.outdoor ? 0.3 : 0.58)} />;
           })}
         </g>
+        {/* the TV (gone if the bailiff took it), flickering while someone watches */}
+        {life.items.includes('tv') && (
+          <g>
+            <rect x="248" y="164" width="44" height="28" rx="2" fill="#1a2145" />
+            <rect x="251" y="167" width="38" height="22" fill={watching ? '#8fd0ee' : '#2c3563'} class={watching && running ? 'flicker' : ''} />
+          </g>
+        )}
+        <Effects life={life} drawn={drawn} running={running} />
         {drawn.map((d) => (
           <g transform={`translate(${d.x} ${d.y})`} class={`${d.anim} who`} onClick={() => onSelect(d.p.id)}>
             <g transform={d.tf || `scale(${d.dir} 1)`}>
@@ -106,6 +116,44 @@ export function Scene({ life, from, progress, running, bubbles, label, hud, sele
       <div class="hud">{hud}</div>
       {drawn.map((d) => <Bubble text={bubbles[d.p.id] ?? null} x={d.x} y={d.head} />)}
     </div>
+  );
+}
+
+/** Little moving touches: Zzz, steam, water, hearts, music. Calm with reduced motion (CSS). */
+function Effects({ life, drawn, running }: { life: LifeState; drawn: Drawn[]; running: boolean }) {
+  if (!running) return null;
+  const at = (id: string) => drawn.filter((d) => d.p.act === id && isThere(d.p) && d.p.waiting === 0);
+  return (
+    <g class="fx" aria-hidden="true">
+      {drawn.filter((d) => isAsleep(d.p)).map((d) => (
+        <g transform={`translate(${d.x + 6} ${d.head + 6})`} class="zzz">
+          <text x="0" y="0">z</text><text x="6" y="-6">z</text><text x="12" y="-12">Z</text>
+        </g>
+      ))}
+      {at('cook').length > 0 && (
+        <g class="steam" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round">
+          <path d="M60 198q-4-6 0-12t0-12" /><path d="M70 198q-4-6 0-12t0-12" /><path d="M80 198q-4-6 0-12t0-12" />
+        </g>
+      )}
+      {at('shower').length > 0 && (
+        <g class="rain" stroke="#46a39c" stroke-width="1.5" stroke-linecap="round">
+          {[346, 354, 362, 370, 378].map((x, i) => <path d={`M${x} ${78 + (i % 2) * 6}v8`} />)}
+        </g>
+      )}
+      {at('cuddle').length > 0 && (
+        <g class="hearts" fill="#e24d8b">
+          <path d="M266 196c-3-4-9-1-6 4l6 5 6-5c3-5-3-8-6-4z" /><path d="M282 186c-2-3-7-1-5 3l5 4 5-4c2-4-3-6-5-3z" />
+        </g>
+      )}
+      {at('tavern').length > 0 && (
+        <g class="notes" fill="#3d55c9" font-size="14" font-weight="800"><text x="236" y="296">♪</text><text x="290" y="288">♫</text></g>
+      )}
+      {life.relation?.grudge && drawn.length === 2 && (
+        <g class="cloud" fill="#8b94bd" opacity=".85">
+          {drawn.filter((d) => !isAsleep(d.p)).map((d) => <path d={`M${d.x - 8} ${d.head - 16}q0-6 6-6q2-5 8-3q6-1 6 5q5 1 4 6h-24z`} />)}
+        </g>
+      )}
+    </g>
   );
 }
 

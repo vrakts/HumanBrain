@@ -15,12 +15,13 @@ const life = (p: Page) => p.evaluate(() => {
   return { minute: l.minute, seed: l.seed, act: p.act, brain: p.brain, dilemma: l.dilemma, people: l.people.length };
 });
 
-async function fresh(page: Page) {
+async function fresh(page: Page, intro = false) {
   await page.goto('/');
-  await page.evaluate(async () => {
+  await page.evaluate(async (intro) => {
     localStorage.clear();
+    if (!intro) localStorage.setItem('human-brain-prefs', JSON.stringify({ introSeen: true }));
     await new Promise((r) => { const q = indexedDB.deleteDatabase('human-brain'); q.onsuccess = q.onerror = q.onblocked = r; });
-  });
+  }, intro);
   await page.reload();
   await page.waitForFunction(() => window.__game?.ready);
 }
@@ -202,4 +203,49 @@ test('a week later: the weekly review with charts, and a life goal', async ({ pa
   await expect(page.getByRole('heading', { name: 'Week 1' })).toBeVisible();
   expect(await page.locator('svg.chart').count()).toBeGreaterThanOrEqual(3);
   await expect(page.getByText('Skills this week')).toBeVisible();
+});
+
+test('a first visit starts with a short introduction', async ({ page }) => {
+  await fresh(page, true);
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toBeVisible();
+  await expect(dialog).toContainText('Step 1 of 5');
+  await page.getByRole('button', { name: 'Next' }).click();
+  await expect(dialog).toContainText('Step 2 of 5');
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  await page.reload();
+  await page.waitForFunction(() => window.__game?.ready);
+  await expect(page.getByRole('dialog')).toBeHidden();
+  // It can be opened again from the header.
+  await page.getByRole('button', { name: 'How to play' }).click();
+  await expect(page.getByRole('dialog')).toBeVisible();
+});
+
+test('several saved lives: start another, then go back to the first', async ({ page }) => {
+  const first = (await life(page)).seed;
+  await page.getByRole('button', { name: 'Lives' }).click();
+  await page.getByRole('button', { name: 'New life: Woman' }).click();
+  await page.waitForFunction((s) => window.__game.life.seed !== s, first);
+  await page.getByRole('button', { name: 'Lives' }).click();
+  const items = page.locator('.lives li');
+  await expect(items).toHaveCount(2);
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await page.waitForFunction((s) => window.__game.life.seed === s, first);
+  // Deleting the other one needs two presses.
+  await page.getByRole('button', { name: 'Lives' }).click();
+  const del = page.locator('.lives li:not(.current)').getByRole('button', { name: /Delete/ });
+  await del.click();
+  await page.locator('.lives li:not(.current)').getByRole('button', { name: /Sure/ }).click();
+  await expect(items).toHaveCount(1);
+});
+
+test('sound can be muted, and stays muted', async ({ page }) => {
+  const btn = page.getByRole('button', { name: 'Sound' });
+  await expect(btn).toHaveAttribute('aria-pressed', 'true');
+  await btn.click();
+  await expect(btn).toHaveAttribute('aria-pressed', 'false');
+  await page.reload();
+  await page.waitForFunction(() => window.__game?.ready);
+  await expect(page.getByRole('button', { name: 'Sound' })).toHaveAttribute('aria-pressed', 'false');
 });

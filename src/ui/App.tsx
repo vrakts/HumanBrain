@@ -13,6 +13,8 @@ import { OrdersPanel } from './panels/OrdersPanel';
 import { WhyPanel } from './panels/WhyPanel';
 import { WeekPanel } from './panels/WeekPanel';
 import { Tabs } from './Tabs';
+import { LivesDialog } from './Lives';
+import { IntroDialog } from './Intro';
 
 export function App() {
   const g = useGame();
@@ -30,8 +32,13 @@ export function App() {
     <>
       <header>
         <h1>{tx.t('app.title')}</h1>
+        <div class="clock" aria-live="off">{tx.header(g.life)}</div>
         <div class="head-right">
-          <div class="clock" aria-live="off">{tx.header(g.life)}</div>
+          <button class="icon" aria-label={tx.t('head.help')} onClick={() => g.openDialog('intro')}>?</button>
+          <button class="icon" aria-pressed={g.prefs.sound} aria-label={tx.t('head.sound')} onClick={() => g.setSound(!g.prefs.sound)}>
+            <span aria-hidden="true">{g.prefs.sound ? '♪' : '–'}</span>
+          </button>
+          <button class="icon" onClick={() => g.openDialog('lives')}>{tx.t('head.lives')}</button>
           <button class="lang" lang={g.prefs.locale === 'en' ? 'el' : 'en'} aria-label={tx.t('app.lang')}
             onClick={() => g.setPrefs({ locale: g.prefs.locale === 'en' ? 'el' : 'en' })}>
             {tx.t('app.langCode')}
@@ -56,6 +63,8 @@ export function App() {
           </div>
         </section>
       </main>
+      {g.dialog === 'lives' && <LivesDialog onClose={() => g.openDialog(null)} />}
+      {g.dialog === 'intro' && <IntroDialog onClose={() => g.openDialog(null)} />}
     </>
   );
 }
@@ -209,6 +218,7 @@ function useShortcuts() {
       const t = e.target as HTMLElement;
       if (e.ctrlKey || e.metaKey || e.altKey || t.closest('input, textarea, select, [contenteditable]')) return;
       if (/^[0-3]$/.test(e.key)) g.setSpeed(Number(e.key) as Speed);
+      if (e.key === '?' && !g.dialog) g.openDialog('intro');
     };
     addEventListener('keydown', on);
     return () => removeEventListener('keydown', on);
