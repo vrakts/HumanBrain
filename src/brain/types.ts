@@ -53,6 +53,14 @@ export interface BrainSelf {
   agreements: string[];
   /** How messy the flat is, 0-100. */
   mess: number;
+  /** Skills 0-100: cooking, fitness, coding, charm, craft. */
+  skills: Record<string, number>;
+  /** Job: level (0 = junior), title, pay per hour, performance 0-100, warnings, employed. */
+  career: { level: number; title: string; pay: number; perf: number; warnings: number; employed: boolean };
+  /** The life goal being pursued: how far (0-1) and which actions help it. */
+  goal: { id: string; progress: number; wants: Record<string, number> } | null;
+  /** Things in the flat ('tv', 'pc'). */
+  items: string[];
 }
 
 /** What score() receives as `t`. */

@@ -30,6 +30,12 @@ export const ACTION_GROUPS: readonly (ActionGroup | 'move')[] = ['sleep', 'work'
 export interface ActionDef {
   id: string;
   group: ActionGroup;
+  /** Needs a thing in the flat (the TV, the computer). */
+  needsItem?: string;
+  /** Only for someone with a job / without one. */
+  employed?: boolean;
+  /** Pay comes from the career level (work). */
+  career?: boolean;
   /** Where it happens, in scene units (0..400) on a floor. */
   x: number;
   floor: Floor;
@@ -87,6 +93,10 @@ export interface ActionDef {
     warmth?: number;
     /** Tidy the flat by this much. */
     clean?: number;
+    /** Buy back something that was taken. */
+    rebuy?: boolean;
+    /** Look for a job: may get hired. */
+    jobhunt?: boolean;
   };
   /** Makes the flat messier by this much (cooking, eating). */
   mess?: number;
@@ -149,16 +159,90 @@ export interface ClimateDef {
   discomfortCalm: number;
 }
 
-export interface ChoiceDef {
+export const SKILL_IDS = ['cooking', 'fitness', 'coding', 'charm', 'craft'] as const;
+export type SkillId = (typeof SKILL_IDS)[number];
+export type Skills = Record<SkillId, number>;
+
+export interface SkillDef {
+  id: SkillId;
+  /** Points gained per hour of each action (less as the skill grows). */
+  trainedBy: Record<string, number>;
+  /** At skill 100, an action's positive effects grow by this share (0.5 = +50%). */
+  boosts: Record<string, number>;
+  /** At skill 100, need decay is multiplied by this (e.g. fitness: energy 0.85). */
+  decayAt100?: Partial<Record<NeedId, number>>;
+  /** Pays per hour of an action, growing from `from` skill to `perHour` at 100 (freelance). */
+  pays?: { act: string; from: number; perHour: number };
+  /** Points lost per day, scaled by the skill (use it or lose it). */
+  decayPerDay: number;
+  start: number;
+}
+
+export interface CareerLevelDef {
+  id: string;
+  /** Pay per hour of work. */
+  pay: number;
+  /** Craft needed to be promoted to this level. */
+  craft: number;
+}
+
+/** Something a dilemma choice or a consequence does. */
+export interface Outcome {
+  effect?: NeedDelta;
+  money?: number;
+  skills?: Partial<Skills>;
+  /** Work performance. */
+  perf?: number;
+  relation?: Partial<Record<RelationMeter, number>>;
+  /** Tidy up the flat by this much. */
+  tidy?: number;
+  /** Career: up one level / quit the job / get hired. */
+  promote?: boolean;
+  quit?: boolean;
+  hire?: boolean;
+}
+
+export interface ChoiceDef extends Outcome {
   effect: NeedDelta;
   money: number;
   /** The trait that makes them pick this when deciding alone. */
   trait: TraitId;
+  /** A consequence some days later; with `chance`, `good` happens, otherwise `bad`. */
+  later?: { days: number; chance?: number; good?: Outcome; bad?: Outcome };
+}
+
+/** When a dilemma can come up. All given conditions must hold. */
+export interface Condition {
+  /** Hours, wrapping past midnight when from > to. */
+  hours?: [number, number];
+  weekday?: boolean;
+  weekend?: boolean;
+  minMoney?: number;
+  maxMoney?: number;
+  minDebt?: number;
+  /** Lives with someone ('any'), with a specific relation, or alone ('none'). */
+  relation?: RelationKind | 'any' | 'none';
+  skill?: [SkillId, number];
+  employed?: boolean;
+  minLevel?: number;
+  minPerf?: number;
 }
 
 export interface DilemmaDef {
   id: string;
+  when?: Condition;
+  /** Days before it can come up again (default in RULES). */
+  cooldownDays?: number;
   choices: ChoiceDef[];
+}
+
+export interface GoalDef {
+  id: string;
+  /** Done when every given target holds. */
+  target: { skill?: [SkillId, number]; savings?: number; level?: number; freelance?: number };
+  /** Score bonus per action while pursuing it (me.goal.wants). */
+  wants: Record<string, number>;
+  reward: NeedDelta;
 }
 
 export interface EventDef {

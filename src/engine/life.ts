@@ -2,37 +2,29 @@
 // One call to step() is one game minute for the whole household.
 
 import {
-  ACTIONS, AGREEMENTS, BOND, CLIMATE, DILEMMAS, ECONOMY, EVENTS, NEEDS, NEED_IDS, PLACES, RULES, TRAIT_IDS,
+  ACTIONS, AGREEMENTS, BOND, CAREER, CLIMATE, ECONOMY, EVENTS, GOALS, ITEMS, NEEDS, NEED_IDS, PLACES, RULES, TRAIT_IDS,
   actionById, profileById, relationByKind,
   type ActionDef, type AgreementDef, type Floor, type NeedDelta, type Needs, type Pose, type RelationKind,
 } from '../content';
 import type { BrainAction, ScoreParts, ScoreRequest, ScoreResponse } from '../brain/types';
 import { activePhases, advanceRhythms, decayFactor, effectiveTraits, ensureRhythms, wants } from './body';
 import { feeling, newHome, outside, setClimateFor, setSharedClimate, stepHome } from './home';
-import { nextFloat, nextInt, nextUint, seedRng } from './rng';
+import { nextFloat, nextUint, seedRng } from './rng';
+import { answer, dilemmaPerson, runScheduled, triggerDilemma } from './dilemmas';
+import {
+  accumulate, allowed, boostFor, checkGoal, endOfDay, extraDecay, freelancePerMinute, goalForBrain, jobhunt,
+  newCareer, newSkills, payPerMinute, rebuy, remember, train,
+} from './progress';
+import {
+  addMoney, addTension, applyEffect, atHome, bond, clamp, inHours, isAsleep, isThere, note, otherOf, personById, timeOf, wellbeing,
+} from './core';
+
+export { addMoney, addTension, atHome, isAsleep, isThere, otherOf, personById, timeOf, wellbeing } from './core';
 import type {
   Command, EngineEvent, LifeState, Msg, OptionScore, OrderResult, Pending, Person, PersonSpec, Point, Reason, Relation,
 } from './state';
 
-export const SAVE_VERSION = 4;
-
-const clamp = (v: number, a = 0, b = 100) => Math.max(a, Math.min(b, v));
-
-export function timeOf(minute: number) {
-  const day = Math.floor(minute / 1440);
-  return {
-    hour: Math.floor(minute / 60) % 24,
-    minute: Math.floor(minute % 60),
-    day: day + 1,
-    weekday: day % 7 < 5,
-  };
-}
-
-/** Overall wellbeing: mostly the average, pulled down by the worst need. */
-export function wellbeing(n: Needs): number {
-  const v = NEED_IDS.map((k) => n[k]);
-  return (v.reduce((a, b) => a + b, 0) / v.length) * 0.75 + Math.min(...v) * 0.25;
-}
+export const SAVE_VERSION = 5;
 
 // ---------------------------------------------------------------- creating
 
@@ -76,6 +68,12 @@ function makePerson(s: LifeState, id: string, spec: PersonSpec, at: Point): Pers
     today: {},
     chores: 0,
     snubbed: {},
+    skills: newSkills(),
+    career: newCareer(),
+    goal: null,
+    goalsDone: [],
+    freelance: 0,
+    dayAcc: { minutes: {}, well: 0, n: 0 },
   };
   ensureRhythms(s, p);
   return p;
@@ -98,6 +96,12 @@ export function newLife(o: NewLifeOptions): LifeState {
     nextDilemma: RULES.firstDilemma,
     dilemma: null,
     auto: false,
+    items: [...ITEMS],
+    scheduled: [],
+    dilemmas: { seen: {}, recent: [] },
+    debtState: { letter: false, bailiff: -1e9 },
+    days: [],
+    dayEvents: [],
     log: [],
     history: [],
     origin: { people: structuredClone(specs), relation },
@@ -116,27 +120,6 @@ function newRelation(kind: RelationKind): Relation {
 
 // ---------------------------------------------------------------- lookups
 
-export function personById(s: LifeState, id?: string): Person {
-  const p = id === undefined ? s.people[0] : s.people.find((x) => x.id === id);
-  if (!p) throw new Error(`No person ${id}`);
-  return p;
-}
-
-export function otherOf(s: LifeState, p: Person): Person | null {
-  return s.people.find((x) => x !== p) ?? null;
-}
-
-export function isThere(p: Person): boolean {
-  return p.path.length === 0;
-}
-
-export function isAsleep(p: Person): boolean {
-  return !!p.act && isThere(p) && !!actionById(p.act).night;
-}
-
-/** On the home floors (not out at work, the tavern or the park). */
-export const atHome = (p: Person) => p.pos.floor < 2;
-
 /** Starts the first decisions of a new life (or of someone who just moved in). */
 export function begin(s: LifeState): void {
   for (const p of s.people) if (!p.act && !p.pending) p.pending = { kind: 'decide', seed: nextUint(s.rng) };
@@ -152,46 +135,6 @@ export function canStep(s: LifeState): boolean {
 }
 
 // ---------------------------------------------------------------- helpers
-
-function note(s: LifeState, msg: Msg, who?: Person): void {
-  s.log.unshift(who && s.people.length > 1 ? { minute: s.minute, msg, who: who.id } : { minute: s.minute, msg });
-  if (s.log.length > RULES.logSize) s.log.length = RULES.logSize;
-}
-
-/** Adds or takes shared money. Income pays debt first; what cannot be paid becomes debt. */
-export function addMoney(s: LifeState, delta: number): void {
-  if (delta > 0 && s.debt > 0) {
-    const pay = Math.min(delta, s.debt);
-    s.debt -= pay;
-    delta -= pay;
-  }
-  s.money += delta;
-  if (s.money < 0) {
-    s.debt += -s.money;
-    s.money = 0;
-  }
-}
-
-function applyEffect(s: LifeState, p: Person, g: NeedDelta, money = 0): void {
-  for (const n of NEED_IDS) if (g[n] !== undefined) p.needs[n] = clamp(p.needs[n] + g[n]!);
-  addMoney(s, money);
-}
-
-export function addTension(s: LifeState, v: number, source: string): void {
-  const r = s.relation;
-  if (!r) return;
-  r.tension = clamp(r.tension + v);
-  if (v > 0) r.sources[source] = (r.sources[source] ?? 0) + v;
-}
-
-function bond(s: LifeState, d: Partial<Record<'closeness' | 'trust' | 'tension', number>>, source = 'misc'): void {
-  const r = s.relation;
-  if (!r) return;
-  // Gains get smaller near the top: there is always a little room to grow.
-  if (d.closeness) r.closeness = clamp(r.closeness + (d.closeness > 0 ? d.closeness * (1 - r.closeness / 110) : d.closeness));
-  if (d.trust) r.trust = clamp(r.trust + d.trust);
-  if (d.tension) addTension(s, d.tension, source);
-}
 
 /** Where a person does an action (a roommate sleeps on the sofa bed; two people do not overlap). */
 export function spotFor(s: LifeState, p: Person, a: ActionDef): { x: number; floor: Floor; pose: Pose } {
@@ -282,11 +225,6 @@ export function reasonFor(s: LifeState, p: Person, a: ActionDef): Reason {
 
 // ---------------------------------------------------------------- engine score parts
 
-function inHours(h: number, from?: number, to?: number): boolean {
-  if (from === undefined || to === undefined) return true;
-  return from <= to ? h >= from && h < to : h >= from || h < to;
-}
-
 /** Can this person be invited to do something together right now? */
 export function available(o: Person | null): boolean {
   // Someone deciding, or waiting for an answer to their own invitation, is still free.
@@ -328,6 +266,7 @@ export function enginePart(s: LifeState, p: Person, a: ActionDef): ScoreParts {
   let rules = 0;
   if (!inHours(h, a.from, a.to)) rules -= RULES.impossiblePenalty;
   if (a.cost > 0 && s.money < a.cost) rules -= RULES.impossiblePenalty;
+  if (!allowed(s, p, a)) rules -= RULES.impossiblePenalty;
   if (a.joint) {
     const o = otherOf(s, p);
     const r = s.relation;
@@ -395,6 +334,10 @@ export function buildRequest(s: LifeState, p: Person = s.people[0]!, seed?: numb
       other: o ? { name: o.name, act: o.act, asleep: isAsleep(o), atHome: atHome(o) } : null,
       agreements: [...s.agreements],
       mess: s.home.mess,
+      skills: { ...p.skills },
+      career: { ...p.career, title: CAREER[p.career.level]!.id, pay: CAREER[p.career.level]!.pay },
+      goal: goalForBrain(s, p),
+      items: [...s.items],
     },
     t: timeOf(s.minute),
     seed: sd,
@@ -501,7 +444,7 @@ function declined(s: LifeState, from: Person, to: Person, a: ActionDef, wasDecid
 
 // ---------------------------------------------------------------- the minute
 
-function finish(s: LifeState, p: Person): void {
+function finish(s: LifeState, p: Person, out: EngineEvent[]): void {
   const a = actionById(p.act!);
   const d = wellbeing(p.needs) - p.well0;
   const h = p.habits[a.id] ?? 0;
@@ -514,6 +457,9 @@ function finish(s: LifeState, p: Person): void {
   }
   if (e?.window) s.home.window = e.window;
   if (e?.warmth) p.warmth = e.warmth;
+  if (e?.jobhunt) jobhunt(s, p);
+  if (e?.rebuy) rebuy(s, p);
+  checkGoal(s, p, out);
   if (e?.clean) {
     s.home.mess = clamp(s.home.mess - e.clean);
     p.chores++;
@@ -538,7 +484,7 @@ function stepPerson(s: LifeState, p: Person, out: EngineEvent[]): void {
     const k = asleep ? (n.id === 'energy' ? 0 : RULES.sleepDecay) : 1;
     // Being too cold or too hot frays the nerves.
     const comfort = n.id === 'calm' ? 1 + CLIMATE.discomfortCalm * f.off : 1;
-    p.needs[n.id] = clamp(p.needs[n.id] - ((n.decayPerHour * decayFactor(s, p, n.id, phases) * comfort) / 60) * k);
+    p.needs[n.id] = clamp(p.needs[n.id] - ((n.decayPerHour * decayFactor(s, p, n.id, phases) * extraDecay(s, p, n.id) * comfort) / 60) * k);
   }
   for (const ph of phases) {
     for (const pe of ph.phase.events ?? []) {
@@ -562,18 +508,22 @@ function stepPerson(s: LifeState, p: Person, out: EngineEvent[]): void {
       }
     } else {
       p.waiting = 0;
+      const boost = boostFor(p, a);
       for (const n of NEED_IDS) {
         const g = a.gives[n];
-        if (g !== undefined) p.needs[n] = clamp(p.needs[n] + (g * a.rate) / a.minutes);
+        if (g !== undefined) p.needs[n] = clamp(p.needs[n] + ((g > 0 ? g * boost : g) * a.rate) / a.minutes);
       }
-      addMoney(s, (a.pay - a.cost) / a.minutes);
+      const side = freelancePerMinute(p, a);
+      p.freelance += side;
+      addMoney(s, payPerMinute(p, a) + side - a.cost / a.minutes);
+      train(s, p, a);
       p.today[a.id] = (p.today[a.id] ?? 0) + 1;
       // Doing it together moves the relationship (counted once, by the first person).
       const o = otherOf(s, p);
       if (a.joint && a.relation && o && o.act === a.id && isThere(o) && s.people.indexOf(p) === 0) {
         for (const [k, v] of Object.entries(a.relation)) bond(s, { [k]: v / a.minutes });
       }
-      if (--p.left <= 0) return finish(s, p);
+      if (--p.left <= 0) return finish(s, p, out);
     }
   }
 
@@ -593,7 +543,7 @@ function stepPerson(s: LifeState, p: Person, out: EngineEvent[]): void {
   } else if (N.food <= RULES.foodStarving && !a.eats) {
     const snack = actionById(E.snack);
     if (s.money >= snack.cost) start(s, p, snack, 'hungry', out);
-    else start(s, p, actionById(E.earn), 'broke', out);
+    else start(s, p, actionById(p.career.employed ? E.earn : 'jobhunt'), 'broke', out);
   }
 }
 
@@ -631,7 +581,7 @@ function fight(s: LifeState, out: EngineEvent[]): void {
     p.needs.calm = clamp(p.needs.calm + F.calm);
     out.push({ type: 'say', say: { k: 'fight' }, who: p.id });
   }
-  note(s, { k: 'fight', topic });
+  remember(s, { k: 'fight', topic });
 }
 
 export function step(s: LifeState, out: EngineEvent[]): void {
@@ -639,6 +589,7 @@ export function step(s: LifeState, out: EngineEvent[]): void {
   s.minute++;
 
   if (s.minute % 1440 === 0) {
+    endOfDay(s);
     const rent = ECONOMY.dailyRent + ECONOMY.extraPersonBills * (s.people.length - 1);
     const short = Math.max(0, rent - s.money);
     addMoney(s, -rent);
@@ -655,41 +606,20 @@ export function step(s: LifeState, out: EngineEvent[]): void {
   s.home.mess = clamp(s.home.mess + (BOND.messPerDay * s.people.length) / 1440);
 
   for (const p of s.people) {
-    if (p.pending) continue; // already re-deciding this minute (gave up waiting)
-    stepPerson(s, p, out);
+    if (!p.pending) stepPerson(s, p, out); // pending: already re-deciding (gave up waiting)
+    accumulate(p);
   }
   stepRelation(s, out);
+  runScheduled(s, out);
 
   const awake = s.people.filter((p) => !isAsleep(p));
   if (s.minute >= s.nextDilemma && awake.length) {
     s.nextDilemma = s.minute + RULES.dilemmaMin + nextFloat(s.rng) * RULES.dilemmaSpread;
-    triggerDilemma(s, awake.length > 1 ? awake[nextInt(s.rng, awake.length)]! : awake[0]!, out);
+    triggerDilemma(s, dilemmaPerson(s), out);
   }
 }
 
 // ---------------------------------------------------------------- dilemmas and events
-
-function triggerDilemma(s: LifeState, p: Person, out: EngineEvent[]): void {
-  const i = nextInt(s.rng, DILEMMAS.length);
-  if (s.auto) return answer(s, p, i, -1, out);
-  s.dilemma = { who: p.id, index: i };
-  out.push({ type: 'dilemma' });
-}
-
-function answer(s: LifeState, p: Person, i: number, k: number, out: EngineEvent[]): void {
-  const d = DILEMMAS[i]!;
-  const self = k < 0;
-  if (self) {
-    const w = d.choices.map((c) => p.traits[c.trait] + nextFloat(s.rng) * RULES.dilemmaNoise);
-    k = w.indexOf(Math.max(...w));
-  }
-  const c = d.choices[k];
-  if (!c) throw new Error(`No choice ${k} in dilemma ${d.id}`);
-  applyEffect(s, p, c.effect, c.money);
-  note(s, { k: 'dilemma', dil: d.id, choice: k, self }, p);
-  out.push({ type: 'say', say: { k: 'choice', dil: d.id, choice: k }, who: p.id });
-  s.dilemma = null;
-}
 
 function happen(s: LifeState, p: Person, ev: string, out: EngineEvent[]): void {
   const e = EVENTS.find((x) => x.id === ev);
@@ -707,12 +637,6 @@ export function agreeChance(s: LifeState): number {
   if (!r) return 0;
   const stub = s.people.reduce((x, p) => x + p.traits.stubborn, 0) / s.people.length;
   return Math.max(0.05, Math.min(0.95, BOND.agreeBase + r.trust / 200 - r.tension / 250 + (1 - stub) * BOND.agreeStubborn));
-}
-
-function pickDilemmaPerson(s: LifeState): Person {
-  const awake = s.people.filter((p) => !isAsleep(p));
-  const pool = awake.length ? awake : s.people;
-  return pool.length > 1 ? pool[nextInt(s.rng, pool.length)]! : pool[0]!;
 }
 
 /**
@@ -743,7 +667,7 @@ export function applyCommand(s: LifeState, cmd: Command, out: EngineEvent[]): vo
       happen(s, personById(s, who), cmd.ev, out);
       return;
     case 'randomDilemma':
-      if (s.dilemma === null) triggerDilemma(s, pickDilemmaPerson(s), out);
+      if (s.dilemma === null) triggerDilemma(s, dilemmaPerson(s), out);
       return;
     case 'answer':
       if (s.dilemma !== null) answer(s, personById(s, s.dilemma.who), s.dilemma.index, cmd.choice, out);
@@ -816,6 +740,12 @@ export function applyCommand(s: LifeState, cmd: Command, out: EngineEvent[]): vo
     case 'relation':
       if (s.relation) s.relation.kind = cmd.kind;
       return;
+    case 'goal': {
+      const p = personById(s, who);
+      p.goal = cmd.goal && GOALS.some((g) => g.id === cmd.goal) ? cmd.goal : null;
+      remember(s, { k: 'goalSet', goal: p.goal }, p);
+      return;
+    }
     case 'agreement': {
       if (!s.relation) return;
       const ag = AGREEMENTS.find((x) => x.id === cmd.id);

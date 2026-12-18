@@ -16,6 +16,7 @@ interface Comments {
   people: string;
   home: string;
   temp: string;
+  goal: string;
   yours: string;
   presets: Record<Exclude<PresetId, 'normal'>, string>;
 }
@@ -31,6 +32,7 @@ const COMMENTS: Record<BrainLocale, Comments> = {
     people: '6. PEOPLE: doing things together',
     home: '   The flat: someone has to tidy up',
     temp: '7. TEMPERATURE: too cold or too hot?',
+    goal: '8. FUTURE: the life goal and the job',
     yours: 'YOUR PART',
     presets: {
       workaholic: 'Never clocks out',
@@ -49,6 +51,7 @@ const COMMENTS: Record<BrainLocale, Comments> = {
     people: '6. ΑΝΘΡΩΠΟΙ: πράγματα μαζί με τον άλλον',
     home: '   Το σπίτι: κάποιος πρέπει να μαζέψει',
     temp: '7. ΘΕΡΜΟΚΡΑΣΙΑ: κρυώνει ή ζεσταίνεται;',
+    goal: '8. ΜΕΛΛΟΝ: ο στόχος ζωής και η δουλειά',
     yours: 'ΤΟ ΔΙΚΟ ΣΟΥ ΚΟΜΜΑΤΙ',
     presets: {
       workaholic: 'Δεν σχολάει ποτέ',
@@ -75,7 +78,7 @@ export function brainSource(preset: PresetId, locale: BrainLocale): string {
   return `function score(a, me, t) {
   // ${c.intro[0]}
   // ${c.intro[1]}
-  const why = { need: 0, clock: 0, money: 0, effort: 0, habit: 0, bored: 0, body: 0, people: 0, home: 0, temp: 0, mine: 0 };
+  const why = { need: 0, clock: 0, money: 0, effort: 0, habit: 0, bored: 0, body: 0, people: 0, home: 0, temp: 0, goal: 0, mine: 0 };
 
   // ${c.needs[0]}
   // ${c.needs[1]}
@@ -136,6 +139,14 @@ export function brainSource(preset: PresetId, locale: BrainLocale): string {
     why.temp += 8 + 8 * me.temp.off;
   if (me.temp.feel === "hot" && a.cools)
     why.temp += 8 + 8 * me.temp.off;
+
+  // ${c.goal}
+  if (me.goal)
+    why.goal += (me.goal.wants[a.id] || 0) * (0.5 + me.traits.discipline);
+  if (a.duty && me.career.warnings > 0)
+    why.goal += 15 * me.career.warnings;
+  if (a.id === "jobhunt")
+    why.goal += 40 + me.debt / 20;
 
 ${yours}
   return why;

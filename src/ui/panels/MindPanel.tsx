@@ -2,8 +2,9 @@ import { RULES } from '../../content';
 import { activePhases } from '../../engine/body';
 import type { OptionScore } from '../../engine/state';
 import { useGame } from '../hooks';
+import { LifeSoFar } from './LifeSoFar';
 
-const PART_ORDER = ['need', 'clock', 'money', 'effort', 'habit', 'bored', 'body', 'temp', 'people', 'home', 'mine', 'brain', 'busy', 'deal', 'grudge', 'rules'];
+const PART_ORDER = ['need', 'clock', 'money', 'goal', 'effort', 'habit', 'bored', 'body', 'temp', 'people', 'home', 'mine', 'brain', 'busy', 'deal', 'grudge', 'rules'];
 
 export function MindPanel() {
   const g = useGame();
@@ -46,6 +47,7 @@ export function MindPanel() {
       <p class="note">{tx.t('mind.note')}</p>
       <h2>{tx.t('mind.learned')}</h2>
       <p>{habits.length ? tx.t('mind.habits', { good, bad }) : tx.t('mind.fresh')}</p>
+      <LifeSoFar />
     </>
   );
 }

@@ -4,6 +4,7 @@ import { localBrain } from '../src/brain/sandbox';
 import { runSync } from '../src/engine/driver';
 import { step } from '../src/engine/life';
 import { decayFactor } from '../src/engine/body';
+import { extraDecay } from '../src/engine/progress';
 import type { LifeState } from '../src/engine/state';
 import { fixedBrain, makeLife } from './helpers';
 
@@ -27,7 +28,7 @@ describe('needs', () => {
     for (let i = 0; i < 60; i++) step(s, []);
     for (const n of NEED_IDS) {
       if (n === 'calm') continue; // staring at the ceiling gives calm
-      expect(s.people[0]!.needs[n]).toBeCloseTo(90 - decay(n) * decayFactor(s, s.people[0]!, n), 6);
+      expect(s.people[0]!.needs[n]).toBeCloseTo(90 - decay(n) * decayFactor(s, s.people[0]!, n) * extraDecay(s, s.people[0]!, n), 6);
     }
   });
 
@@ -38,7 +39,7 @@ describe('needs', () => {
     s.people[0]!.left = 60;
     for (let i = 0; i < 59; i++) step(s, []);
     expect(s.people[0]!.needs.energy).toBeGreaterThan(10);
-    expect(s.people[0]!.needs.food).toBeCloseTo(90 - decay('food') * decayFactor(s, s.people[0]!, 'food') * 0.35 * (59 / 60), 6);
+    expect(s.people[0]!.needs.food).toBeCloseTo(90 - decay('food') * decayFactor(s, s.people[0]!, 'food') * extraDecay(s, s.people[0]!, 'food') * 0.35 * (59 / 60), 6);
   });
 
   it('stay between 0 and 100 over a week', () => {

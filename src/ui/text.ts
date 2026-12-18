@@ -1,6 +1,6 @@
 // Turns engine data (messages, reasons, results) into words in the chosen language.
 
-import { DILEMMAS, profileById } from '../content';
+import { CAREER, DILEMMAS, profileById } from '../content';
 import { NOT_NUMBER, NO_SCORE } from '../brain/sandbox';
 import { TIMEOUT } from '../brain/workerBrain';
 import type { Gender } from '../content/types';
@@ -105,6 +105,20 @@ export class Text {
       case 'climate': return this.t('log.climate', { target: m.target.toFixed(1), mode: this.k(`climate.${m.mode}`) });
       case 'moveIn': return this.t('log.moveIn', { name: m.name || this.t('household.someone'), rel: this.k(`rel.${m.relation}`) });
       case 'moveOut': return this.t('log.moveOut', { name: m.name || this.t('household.someone') });
+      case 'promoted': return this.t('log.promoted', { title: this.title(m.level) });
+      case 'warned': return this.t('log.warned');
+      case 'fired': return this.t('log.fired');
+      case 'quit': return this.t('log.quit');
+      case 'hired': return this.t('log.hired', { title: this.title(m.level) });
+      case 'noJob': return this.t('log.noJob');
+      case 'goalDone': return this.t('log.goalDone', { goal: this.k(`goal.${m.goal}`) });
+      case 'goalSet': return m.goal ? this.t('log.goalSet', { goal: this.k(`goal.${m.goal}`) }) : this.t('log.goalNone');
+      case 'later': return this.later(m.dil, m.choice, m.good);
+      case 'letter': return this.t('log.letter', { debt: m.debt });
+      case 'bailiff': return this.t('log.bailiff', { item: this.k(`item.${m.item}`) });
+      case 'rebuy': return this.t('log.rebuy', { item: this.k(`item.${m.item}`) });
+      case 'skillUp': return this.t('log.skillUp', { skill: this.k(`skill.${m.skill}`), step: m.step });
+      case 'freelance': return '';
       case 'start': return this.t('log.start', { act: this.act(m.act), why: this.reason(m.why) });
       case 'rent': return this.t('log.rent', { amount: m.amount });
       case 'rentShort': return this.t('log.rentShort', { amount: m.amount });
@@ -136,6 +150,8 @@ export class Text {
       case 'decline': return this.t('say.decline');
       case 'fight': return this.t('say.fight');
       case 'waiting': return this.t('say.waiting');
+      case 'goal': return this.t('say.goal');
+      case 'later': return this.later(s.dil, s.choice, s.good);
     }
   }
 
@@ -155,6 +171,17 @@ export class Text {
     if (message === NO_SCORE) return this.t('code.noScore');
     if (message.startsWith(NOT_NUMBER)) return this.t('code.notNumber', { act: this.act(message.split(':')[1] ?? '?') });
     return message;
+  }
+
+  /** Job title for a career level. */
+  title(level: number): string {
+    return this.k(`career.${CAREER[level]?.id ?? 'junior'}`);
+  }
+
+  /** What a dilemma choice led to, days later. */
+  later(dil: string, choice: number, good: boolean): string {
+    const key = `dil.${dil}.${choice}.${good ? 'later' : 'bad'}`;
+    return hasText(key) ? this.k(key) : '';
   }
 
   part(key: string): string {

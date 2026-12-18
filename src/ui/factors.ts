@@ -4,10 +4,11 @@
 import { ACTION_GROUPS, actionById } from '../content';
 
 /** Eight colour slots, never more: related parts share one. */
-export const FACTORS = ['need', 'clock', 'money', 'effort', 'memory', 'body', 'people', 'mine'] as const;
+export const FACTORS = ['need', 'clock', 'future', 'effort', 'memory', 'body', 'people', 'mine'] as const;
 
 const FOLD: Record<string, string> = {
   habit: 'memory', bored: 'memory',
+  money: 'future', goal: 'future',
   temp: 'body',
   home: 'people',
   // Old number-returning brains report one 'brain' part: shown as "your code".

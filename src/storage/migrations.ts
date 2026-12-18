@@ -1,7 +1,8 @@
 // Save migrations. Each entry upgrades a save by one version.
 // Never edit an old migration: add a new one and bump SAVE_VERSION.
 
-import { ACTIONS, DILEMMAS, NEED_IDS, PLACES, PROFILES, RULES, TRAIT_IDS, type Floor } from '../content';
+import { ACTIONS, DILEMMAS, ITEMS, NEED_IDS, PLACES, PROFILES, RULES, TRAIT_IDS, type Floor } from '../content';
+import { newCareer, newSkills } from '../engine/progress';
 import { startRhythm } from '../engine/body';
 import { brainSource, presetOf, type PresetId } from '../brain/presets';
 import { SAVE_VERSION } from '../engine/life';
@@ -133,7 +134,7 @@ const v3to4: Migration = {
   run(o) {
     const l = o as Old;
     const profile = PROFILES.find((p) => p.id === l.profile) ?? PROFILES[0]!;
-    const person: Person = {
+    const person: Old = {
       id: 'p0',
       profile: profile.id,
       gender: profile.gender,
@@ -162,7 +163,7 @@ const v3to4: Migration = {
     const zero = Object.fromEntries(ACTIONS.map((a) => [a.id, 0]));
     person.habits = { ...zero, ...person.habits };
     person.bored = { ...zero, ...person.bored };
-    const life: LifeState = {
+    const life: Old = {
       version: 4,
       seed: l.seed,
       rng: l.rng,
@@ -188,7 +189,37 @@ const v3to4: Migration = {
   },
 };
 
-export const MIGRATIONS: readonly Migration[] = [v1to2, v2to3, v3to4];
+/** v5: skills, career, goals, things in the flat, dilemma memory, daily summaries. */
+const v4to5: Migration = {
+  from: 4,
+  to: 5,
+  run(o) {
+    const l = o as Old;
+    const people: Person[] = (l.people as Old[]).map((p) => ({
+      ...p,
+      skills: newSkills(),
+      career: newCareer(),
+      goal: null,
+      goalsDone: [],
+      freelance: 0,
+      dayAcc: { minutes: {}, well: 0, n: 0 },
+    }) as unknown as Person);
+    const life: LifeState = {
+      ...(l as LifeState),
+      version: 5,
+      people,
+      items: [...ITEMS],
+      scheduled: [],
+      dilemmas: { seen: {}, recent: [] },
+      debtState: { letter: false, bailiff: -1e9 },
+      days: [],
+      dayEvents: [],
+    };
+    return life as unknown as Raw;
+  },
+};
+
+export const MIGRATIONS: readonly Migration[] = [v1to2, v2to3, v3to4, v4to5];
 
 /** Upgrades a raw life of any known version to the current one. */
 export function migrate(raw: Raw, ctx: MigrationContext): LifeState {

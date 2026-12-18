@@ -1,4 +1,4 @@
-import type { Appearance, Floor, Gender, NeedId, Needs, RelationKind, RelationMeter, Traits } from '../content/types';
+import type { Appearance, Floor, Gender, NeedId, Needs, RelationKind, RelationMeter, SkillId, Skills, Traits } from '../content/types';
 import type { ScoreParts } from '../brain/types';
 import type { RngState } from './rng';
 
@@ -36,7 +36,21 @@ export type Msg =
   | { k: 'breach'; id: string }
   | { k: 'climate'; mode: ClimateMode; target: number }
   | { k: 'moveIn'; name: string; relation: RelationKind }
-  | { k: 'moveOut'; name: string };
+  | { k: 'moveOut'; name: string }
+  | { k: 'promoted'; level: number }
+  | { k: 'warned' }
+  | { k: 'fired' }
+  | { k: 'quit' }
+  | { k: 'hired'; level: number }
+  | { k: 'noJob' }
+  | { k: 'goalDone'; goal: string }
+  | { k: 'goalSet'; goal: string | null }
+  | { k: 'later'; dil: string; choice: number; good: boolean }
+  | { k: 'letter'; debt: number }
+  | { k: 'bailiff'; item: string }
+  | { k: 'rebuy'; item: string }
+  | { k: 'skillUp'; skill: SkillId; step: number }
+  | { k: 'freelance'; amount: number };
 
 export interface LogEntry {
   minute: number;
@@ -123,6 +137,54 @@ export interface Person {
   chores: number;
   /** After a "no", the same invitation cannot be made again until this minute. */
   snubbed: Record<string, number>;
+  skills: Skills;
+  career: Career;
+  /** The life goal being pursued (ids into GOALS), and those reached. */
+  goal: string | null;
+  goalsDone: string[];
+  /** Money earned on the side (freelance), in total. */
+  freelance: number;
+  /** Today so far, for the daily summary. */
+  dayAcc: { minutes: Record<string, number>; well: number; n: number };
+}
+
+export interface Career {
+  /** Index into CAREER. */
+  level: number;
+  /** Work performance, 0-100. */
+  perf: number;
+  warnings: number;
+  employed: boolean;
+}
+
+/** What a day looked like, kept for the weekly review. */
+export interface DaySummary {
+  /** Day number of the life (1 = first day). */
+  day: number;
+  money: number;
+  debt: number;
+  relation: { closeness: number; trust: number; tension: number } | null;
+  people: Record<string, {
+    name: string;
+    /** Average wellbeing over the day. */
+    well: number;
+    /** Hours per activity group (and 'move'). */
+    hours: Record<string, number>;
+    skills: Skills;
+    perf: number;
+    level: number;
+    employed: boolean;
+  }>;
+  /** Notable things that happened (promotions, goals, consequences, fights). */
+  events: LogEntry[];
+}
+
+/** A consequence of a dilemma choice, due later. */
+export interface Scheduled {
+  at: number;
+  who: string;
+  dil: string;
+  choice: number;
 }
 
 export interface Relation {
@@ -179,7 +241,8 @@ export type Command =
   | { type: 'moveIn'; spec: PersonSpec; relation: RelationKind }
   | { type: 'moveOut'; who: string }
   | { type: 'relation'; kind: RelationKind }
-  | { type: 'agreement'; id: string; on: boolean };
+  | { type: 'agreement'; id: string; on: boolean }
+  | { type: 'goal'; goal: string | null; who?: string };
 
 export interface HistoryEntry {
   minute: number;
@@ -205,6 +268,18 @@ export interface LifeState {
   /** A dilemma waiting for an answer: whose, and which (index into DILEMMAS). */
   dilemma: { who: string; index: number } | null;
   auto: boolean;
+  /** Things in the flat (the bailiff may take some). */
+  items: string[];
+  /** Dilemma consequences still to come. */
+  scheduled: Scheduled[];
+  /** Dilemmas seen: when last (minute), and the most recent ones, newest first. */
+  dilemmas: { seen: Record<string, number>; recent: string[] };
+  /** Debt milestones: letter sent, and when the bailiff last came. */
+  debtState: { letter: boolean; bailiff: number };
+  /** One summary per finished day (for the weekly review). */
+  days: DaySummary[];
+  /** Notable things today, moved into the day's summary at midnight. */
+  dayEvents: LogEntry[];
   log: LogEntry[];
   history: HistoryEntry[];
   /** How this life started, to replay it from `seed` and `history`. */
@@ -232,7 +307,9 @@ export type Say =
   | { k: 'brain' }
   | { k: 'decline' }
   | { k: 'fight' }
-  | { k: 'waiting' };
+  | { k: 'waiting' }
+  | { k: 'goal' }
+  | { k: 'later'; dil: string; choice: number; good: boolean };
 
 export type OrderResult =
   | { k: 'ok'; act: string }

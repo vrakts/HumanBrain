@@ -56,6 +56,9 @@ export const RULES = {
   foodStarving: 3,
   /** Action ids the emergencies use. */
   emergency: { toilet: 'toilet', sleep: 'sleep', snack: 'snack', earn: 'work' },
+  /** Dilemmas: days before one can come back, and how many recent ones are never repeated. */
+  dilemmaCooldownDays: 10,
+  dilemmaRecent: 6,
   /** Number of options kept for the "mind" panel. */
   topOptions: 5,
   /** Journal length. */

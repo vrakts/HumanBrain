@@ -185,3 +185,21 @@ test('someone moves in: two people, shared flat, their own minds', async ({ page
   await page.getByRole('tab', { name: 'Journal' }).click();
   await expect(page.locator('.log')).toContainText(/house rule|No agreement/);
 });
+
+test('a week later: the weekly review with charts, and a life goal', async ({ page }) => {
+  await page.getByRole('tab', { name: 'Mind' }).click();
+  await expect(page.getByRole('heading', { name: 'Life so far' })).toBeVisible();
+  await page.getByRole('radio', { name: 'Get fit (fitness 60)' }).click();
+  await expect(page.getByRole('radio', { name: 'Get fit (fitness 60)' })).toHaveAttribute('aria-checked', 'true');
+  // Live a week in a few seconds.
+  await page.evaluate(async () => {
+    const g = (window as unknown as { __game: { command(c: unknown): Promise<unknown>; driver: { run(n: number): Promise<number> } } }).__game;
+    await g.command({ type: 'auto', on: true });
+    let left = 7 * 1440;
+    while (left > 0) left -= Math.max(1, await g.driver.run(Math.min(left, 2000)));
+  });
+  await page.getByRole('tab', { name: /Week/ }).click();
+  await expect(page.getByRole('heading', { name: 'Week 1' })).toBeVisible();
+  expect(await page.locator('svg.chart').count()).toBeGreaterThanOrEqual(3);
+  await expect(page.getByText('Skills this week')).toBeVisible();
+});

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ACTIONS, DILEMMAS, EVENTS, NEED_IDS, PROFILES, TRAIT_IDS } from '../src/content';
+import { ACTIONS, CAREER, DILEMMAS, EVENTS, GOALS, ITEMS, NEED_IDS, PROFILES, SKILLS, TRAIT_IDS } from '../src/content';
 import { PRESET_IDS } from '../src/brain/presets';
 import { LOCALES, dictionary, format, hasText } from '../src/i18n';
 import { en } from '../src/i18n/en';
@@ -9,6 +9,15 @@ describe('texts', () => {
     const keys = [
       ...ACTIONS.flatMap((a) => [`act.${a.id}.name`, `act.${a.id}.say`]),
       ...DILEMMAS.flatMap((d) => [`dil.${d.id}.q`, ...d.choices.map((_, i) => `dil.${d.id}.${i}`)]),
+      // Every consequence that does something has its own line.
+      ...DILEMMAS.flatMap((d) => d.choices.flatMap((c, i) => [
+        ...(c.later?.good && Object.keys(c.later.good).length ? [`dil.${d.id}.${i}.later`] : []),
+        ...(c.later?.bad && Object.keys(c.later.bad).length ? [`dil.${d.id}.${i}.bad`] : []),
+      ])),
+      ...SKILLS.map((k) => `skill.${k.id}`),
+      ...CAREER.map((c) => `career.${c.id}`),
+      ...GOALS.map((g) => `goal.${g.id}`),
+      ...ITEMS.map((i) => `item.${i}`),
       ...EVENTS.map((e) => `ev.${e.id}`),
       ...NEED_IDS.flatMap((n) => [`need.${n}`, `reason.need.${n}`]),
       ...TRAIT_IDS.map((t) => `trait.${t}`),

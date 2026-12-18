@@ -19,7 +19,7 @@ import { Text } from './text';
 /** Game minutes per real second, per speed. Speed never changes the outcome. */
 export const MINUTES_PER_SECOND = [0, 3, 14, 70] as const;
 export type Speed = 0 | 1 | 2 | 3;
-export type Tab = 'mind' | 'why' | 'cmd' | 'char' | 'code' | 'lab' | 'log';
+export type Tab = 'mind' | 'why' | 'week' | 'cmd' | 'char' | 'code' | 'lab' | 'log';
 
 /** A brain to compare: a ready-made one, the one in use, or the editor's draft. */
 export type BrainChoice = PresetId | 'current' | 'draft';
@@ -64,6 +64,10 @@ export class Game {
 
   /** The person the panels show and orders go to. */
   who = 'p0';
+
+  /** Weekly review: which week is shown (null = the latest), and how many were seen. */
+  week: number | null = null;
+  weeksSeen = 0;
 
   /** Speech bubbles, per person, in real time. */
   bubbles: Record<string, { text: string; until: number }> = {};
@@ -148,6 +152,8 @@ export class Game {
     this.compare.seed = life.seed;
     this.decisions = {};
     this.whyIndex = 0;
+    this.week = null;
+    this.weeksSeen = this.weeksDone;
     for (const p of life.people) this.rememberDecision(p.id, p.decision);
   }
 
@@ -221,6 +227,23 @@ export class Game {
 
   setSpeed(s: Speed): void {
     this.speed = s;
+    this.changed();
+  }
+
+  /** Number of finished weeks. */
+  get weeksDone(): number {
+    const d = this.life.days.at(-1)?.day ?? 0;
+    return Math.floor(d / 7);
+  }
+
+  /** A finished week the player has not looked at yet. */
+  get newWeek(): boolean {
+    return this.weeksDone > this.weeksSeen;
+  }
+
+  setTab(t: Tab): void {
+    this.tab = t;
+    if (t === 'week') this.weeksSeen = this.weeksDone;
     this.changed();
   }
 

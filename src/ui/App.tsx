@@ -11,6 +11,7 @@ import { LabPanel } from './panels/LabPanel';
 import { MindPanel } from './panels/MindPanel';
 import { OrdersPanel } from './panels/OrdersPanel';
 import { WhyPanel } from './panels/WhyPanel';
+import { WeekPanel } from './panels/WeekPanel';
 import { Tabs } from './Tabs';
 
 export function App() {
@@ -63,6 +64,7 @@ function Panel({ tab }: { tab: Tab }) {
   switch (tab) {
     case 'mind': return <MindPanel />;
     case 'why': return <WhyPanel />;
+    case 'week': return <WeekPanel />;
     case 'cmd': return <OrdersPanel />;
     case 'char': return <CharacterPanel />;
     case 'code': return <CodePanel />;
