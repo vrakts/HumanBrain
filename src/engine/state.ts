@@ -50,7 +50,13 @@ export type Msg =
   | { k: 'bailiff'; item: string }
   | { k: 'rebuy'; item: string }
   | { k: 'skillUp'; skill: SkillId; step: number }
-  | { k: 'freelance'; amount: number };
+  | { k: 'freelance'; amount: number }
+  | { k: 'aiAdvice' }
+  | { k: 'aiWrong' }
+  | { k: 'aiLimit' }
+  | { k: 'aiPlus' }
+  | { k: 'aiHeavy' }
+  | { k: 'bought'; item: string };
 
 export interface LogEntry {
   minute: number;
@@ -146,6 +152,8 @@ export interface Person {
   freelance: number;
   /** Today so far, for the daily summary. */
   dayAcc: { minutes: Record<string, number>; well: number; n: number };
+  /** Thinkoula, the AI helper: questions today, paid plan, advice in effect. */
+  ai: { used: number; plusUntil: number; advice: number; limitHits: number; total: number };
 }
 
 export interface Career {

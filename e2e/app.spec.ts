@@ -249,3 +249,37 @@ test('sound can be muted, and stays muted', async ({ page }) => {
   await page.waitForFunction(() => window.__game?.ready);
   await expect(page.getByRole('button', { name: 'Sound' })).toHaveAttribute('aria-pressed', 'false');
 });
+
+test('installable app: manifest, service worker, and it opens offline', async ({ page, context }) => {
+  const manifest = await page.evaluate(async () => {
+    const href = document.querySelector('link[rel=manifest]')!.getAttribute('href')!;
+    return (await fetch(href)).json();
+  });
+  expect(manifest.display).toBe('standalone');
+  expect(manifest.icons.some((i: { sizes: string }) => i.sizes === '512x512')).toBe(true);
+  await page.evaluate(() => navigator.serviceWorker.ready);
+  // Let the first install finish caching everything.
+  await expect.poll(() => page.evaluate(async () => {
+    const keys = await caches.keys();
+    return keys.length ? (await (await caches.open(keys[0]!)).keys()).length : 0;
+  }), { timeout: 15000 }).toBeGreaterThan(10);
+  // Offline, the service worker serves the page and everything it needs.
+  // (Playwright's offline mode does not route a reload's modules through the worker,
+  // so this checks the files directly; a reload with the server stopped was checked by hand.)
+  await context.setOffline(true);
+  const served = await page.evaluate(async () => {
+    const urls = ['./', ...[...document.scripts].map((s) => s.src), ...[...document.querySelectorAll('link[rel=stylesheet]')].map((l) => (l as HTMLLinkElement).href), './manifest.webmanifest'];
+    return Promise.all(urls.map(async (u) => { try { return (await fetch(u)).status; } catch { return 0; } }));
+  });
+  await context.setOffline(false);
+  expect(served.length).toBeGreaterThanOrEqual(3);
+  for (const st of served) expect(st).toBe(200);
+});
+
+test('Thinkoula: free questions on the home computer, asked from Orders', async ({ page }) => {
+  await page.getByRole('tab', { name: 'Mind' }).click();
+  await expect(page.getByRole('heading', { name: 'Thinkoula, the AI helper' })).toBeVisible();
+  await expect(page.getByText('Free plan: 0 of 3 questions today')).toBeVisible();
+  await page.getByRole('tab', { name: 'Orders' }).click();
+  await expect(page.getByRole('button', { name: 'Ask Thinkoula' })).toBeVisible();
+});

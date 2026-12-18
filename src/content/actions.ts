@@ -36,6 +36,11 @@ export const ACTIONS: readonly ActionDef[] = [
   // Career and money troubles
   action({ id: 'jobhunt', group: 'work', x: 150, floor: 1, minutes: 60, gives: { purpose: 6, calm: -6 }, effort: 10, employed: false, from: 8, to: 20, effect: { jobhunt: true }, anim: 'busy' }),
   action({ id: 'rebuy', group: 'care', x: 236, floor: 2, minutes: 40, gives: { fun: 10 }, cost: 150, from: 9, to: 21, effect: { rebuy: true } }),
+  // Thinkoula, the AI helper, and the devices to reach it
+  action({ id: 'askAI', group: 'growth', x: 352, floor: 1, minutes: 10, gives: { calm: 5, purpose: 3 }, needsAnyItem: ['phone', 'laptop', 'pc'], portable: true, asksAI: true, noBoredom: true, effect: { askAI: true } }),
+  action({ id: 'aiPlus', group: 'growth', x: 352, floor: 1, minutes: 5, gives: { purpose: 2 }, cost: 20, needsAnyItem: ['phone', 'laptop', 'pc'], portable: true, effect: { aiPlus: true } }),
+  action({ id: 'buyPhone', group: 'fun', x: 236, floor: 2, minutes: 40, gives: { fun: 6 }, cost: 300, from: 9, to: 21, effect: { buy: 'phone' } }),
+  action({ id: 'buyLaptop', group: 'fun', x: 236, floor: 2, minutes: 50, gives: { fun: 6, purpose: 2 }, cost: 650, from: 9, to: 21, effect: { buy: 'laptop' } }),
   // Housework: someone has to.
   action({ id: 'clean', group: 'care', x: 120, floor: 1, minutes: 30, gives: { purpose: 8, fun: -4, hygiene: -4 }, effort: 12, cleans: true, effect: { clean: 45 }, anim: 'busy' }),
   action({ id: 'stare', group: 'rest', x: 66, floor: 0, minutes: 20, gives: { calm: 12 }, pose: 'lie' }),

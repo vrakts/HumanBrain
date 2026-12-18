@@ -60,7 +60,8 @@ describe('dilemmas', () => {
     applyCommand(s, { type: 'answer', choice: 1 }, []); // "later"
     expect(s.scheduled).toHaveLength(1);
     runSync(s, 5 * 1440 + 10, localBrain);
-    expect(s.scheduled).toHaveLength(0);
+    // Its own consequence is gone (other dilemmas may have scheduled theirs meanwhile).
+    expect(s.scheduled.some((x) => x.dil === 'taxForm')).toBe(false);
     const events = [...s.days.flatMap((d) => d.events), ...s.dayEvents];
     expect(events.some((e) => e.msg.k === 'later' && (e.msg as { dil: string }).dil === 'taxForm')).toBe(true);
     expect(money).toBeGreaterThan(0);

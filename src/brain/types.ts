@@ -24,6 +24,8 @@ export interface BrainAction {
   warms?: boolean;
   cools?: boolean;
   cleans?: boolean;
+  /** Asking Thinkoula, the AI helper. */
+  asksAI?: boolean;
 }
 
 /** What score() receives as `me`: a copy, so it cannot change the person. */
@@ -59,8 +61,10 @@ export interface BrainSelf {
   career: { level: number; title: string; pay: number; perf: number; warnings: number; employed: boolean };
   /** The life goal being pursued: how far (0-1) and which actions help it. */
   goal: { id: string; progress: number; wants: Record<string, number> } | null;
-  /** Things in the flat ('tv', 'pc'). */
+  /** Things in the flat ('tv', 'pc', 'phone', 'laptop'). */
   items: string[];
+  /** Thinkoula: usable devices, plan, questions used/allowed today, minutes of advice left. */
+  ai: { devices: string[]; plan: string; used: number; limit: number; advice: number; limitHits: number };
 }
 
 /** What score() receives as `t`. */

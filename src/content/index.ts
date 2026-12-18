@@ -4,6 +4,7 @@ export { DILEMMAS, EVENTS } from './dilemmas';
 export { NEEDS, PLACES, ECONOMY, RULES, PROFILES, RELATIONS, BOND, AGREEMENTS, CLIMATE } from './world';
 export { RHYTHMS } from './rhythms';
 export { SKILLS, CAREER, CAREER_RULES, GOALS, DEBT, ITEMS } from './progress';
+export { AI, DEVICES, type DeviceId } from './ai';
 
 import { ACTIONS } from './actions';
 import { PROFILES, RELATIONS } from './world';

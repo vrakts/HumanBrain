@@ -4,7 +4,7 @@ import type { OptionScore } from '../../engine/state';
 import { useGame } from '../hooks';
 import { LifeSoFar } from './LifeSoFar';
 
-const PART_ORDER = ['need', 'clock', 'money', 'goal', 'effort', 'habit', 'bored', 'body', 'temp', 'people', 'home', 'mine', 'brain', 'busy', 'deal', 'grudge', 'rules'];
+const PART_ORDER = ['need', 'clock', 'money', 'goal', 'ai', 'advice', 'effort', 'habit', 'bored', 'body', 'temp', 'people', 'home', 'mine', 'brain', 'busy', 'deal', 'grudge', 'rules'];
 
 export function MindPanel() {
   const g = useGame();

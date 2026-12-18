@@ -7,6 +7,7 @@ import {
 } from '../content';
 import { addMoney, applyEffect, bond, clamp, note, timeOf, wellbeing } from './core';
 import { nextFloat } from './rng';
+import { aiAllowed, aiDay, subscribe } from './ai';
 import type { Career, EngineEvent, LifeState, LogEntry, Msg, Person } from './state';
 
 export function newSkills(): Skills {
@@ -75,8 +76,9 @@ export function freelancePerMinute(p: Person, a: ActionDef): number {
   return pay / 60;
 }
 
-/** Can this person do this action at all (job, things in the flat)? */
+/** Can this person do this action at all (job, things in the flat, the AI)? */
 export function allowed(s: LifeState, p: Person, a: ActionDef): boolean {
+  if (!aiAllowed(s, p, a)) return false;
   if (a.employed !== undefined && a.employed !== p.career.employed) return false;
   if (a.needsItem && !s.items.includes(a.needsItem)) return false;
   if (a.effect?.rebuy && !ITEMS.some((i) => !s.items.includes(i))) return false;
@@ -102,6 +104,7 @@ export function applyOutcome(s: LifeState, p: Person, o: Outcome): void {
     remember(s, { k: 'quit' }, p);
   }
   if (o.hire && !p.career.employed) hire(s, p);
+  if (o.aiPlus && p.ai.plusUntil <= s.minute) subscribe(s, p);
 }
 
 function hire(s: LifeState, p: Person): void {
@@ -179,6 +182,8 @@ export function endOfDay(s: LifeState): void {
     for (const k of SKILLS) p.skills[k.id] = clamp(p.skills[k.id] - k.decayPerDay * (p.skills[k.id] / 100));
     if (ended.weekday) review(s, p, friday);
   }
+  // Phone plans and other monthly fees, a day at a time.
+  addMoney(s, -aiDay(s));
   // Debt: interest, a letter, and sometimes the bailiff.
   if (s.debt > 0) addMoney(s, -s.debt * DEBT.dailyInterest);
   if (s.debt >= DEBT.letterAt && !s.debtState.letter) {

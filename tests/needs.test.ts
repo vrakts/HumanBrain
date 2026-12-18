@@ -64,6 +64,19 @@ describe('needs', () => {
     expect(s.log[0]!.msg).toEqual({ k: 'rent', amount: ECONOMY.dailyRent });
   });
 
+  it('starving and broke: goes to work once, and the work then runs its course', () => {
+    const s = doing(makeLife(1), 'tv');
+    const p = s.people[0]!;
+    s.money = 0;
+    p.needs.food = 2;
+    step(s, []);
+    expect(p.act).toBe('work');
+    const left = p.left;
+    p.path = [];
+    for (let i = 0; i < 10; i++) step(s, []);
+    expect(p.left).toBeLessThan(left);
+  });
+
   it('a nearly empty bladder sends them to the toilet', () => {
     const s = doing(makeLife(1), 'tv');
     s.people[0]!.needs.bladder = 8.05;

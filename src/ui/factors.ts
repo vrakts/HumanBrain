@@ -8,7 +8,7 @@ export const FACTORS = ['need', 'clock', 'future', 'effort', 'memory', 'body', '
 
 const FOLD: Record<string, string> = {
   habit: 'memory', bored: 'memory',
-  money: 'future', goal: 'future',
+  money: 'future', goal: 'future', ai: 'future', advice: 'future',
   temp: 'body',
   home: 'people',
   // Old number-returning brains report one 'brain' part: shown as "your code".

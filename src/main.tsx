@@ -26,6 +26,7 @@ render(
 );
 
 void game.start();
+game.pwa.register();
 
 let last = performance.now();
 function loop(now: number) {

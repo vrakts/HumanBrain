@@ -10,6 +10,7 @@ import type { BrainAction, ScoreParts, ScoreRequest, ScoreResponse } from '../br
 import { activePhases, advanceRhythms, decayFactor, effectiveTraits, ensureRhythms, wants } from './body';
 import { feeling, newHome, outside, setClimateFor, setSharedClimate, stepHome } from './home';
 import { nextFloat, nextUint, seedRng } from './rng';
+import { adviceFocus, advicePart, aiForBrain, aiMinute, ask, buy, hasPortable, newAi, subscribe } from './ai';
 import { answer, dilemmaPerson, runScheduled, triggerDilemma } from './dilemmas';
 import {
   accumulate, allowed, boostFor, checkGoal, endOfDay, extraDecay, freelancePerMinute, goalForBrain, jobhunt,
@@ -24,7 +25,7 @@ import type {
   Command, EngineEvent, LifeState, Msg, OptionScore, OrderResult, Pending, Person, PersonSpec, Point, Reason, Relation,
 } from './state';
 
-export const SAVE_VERSION = 5;
+export const SAVE_VERSION = 6;
 
 // ---------------------------------------------------------------- creating
 
@@ -74,6 +75,7 @@ function makePerson(s: LifeState, id: string, spec: PersonSpec, at: Point): Pers
     goalsDone: [],
     freelance: 0,
     dayAcc: { minutes: {}, well: 0, n: 0 },
+    ai: newAi(),
   };
   ensureRhythms(s, p);
   return p;
@@ -138,6 +140,8 @@ export function canStep(s: LifeState): boolean {
 
 /** Where a person does an action (a roommate sleeps on the sofa bed; two people do not overlap). */
 export function spotFor(s: LifeState, p: Person, a: ActionDef): { x: number; floor: Floor; pose: Pose } {
+  // On a phone or laptop: right where one is.
+  if (a.portable && hasPortable(s)) return { x: p.pos.x, floor: p.pos.floor, pose: 'stand' };
   const i = s.people.indexOf(p);
   const rel = i > 0 && s.relation ? relationByKind(s.relation.kind).spots[a.id] : undefined;
   let x = rel?.x ?? a.x;
@@ -279,6 +283,8 @@ export function enginePart(s: LifeState, p: Person, a: ActionDef): ScoreParts {
   if (a.resource && busyFor(s, p, a.resource)) parts.busy = -BOND.busyPenalty;
   const deal = brokenAgreements(s, p, a).reduce((x, ag) => x + ag.penalty, 0);
   if (deal) parts.deal = -deal;
+  const adv = advicePart(s, p, a);
+  if (adv) parts.advice = adv;
   return parts;
 }
 
@@ -288,12 +294,12 @@ export function rulesPart(s: LifeState, p: Person, a: ActionDef): number {
 }
 
 export function temperature(p: Person): number {
-  return RULES.temperatureBase + RULES.temperatureSpread * (1 - p.traits.discipline);
+  return (RULES.temperatureBase + RULES.temperatureSpread * (1 - p.traits.discipline)) * adviceFocus(p);
 }
 
 // ---------------------------------------------------------------- brain I/O
 
-const FLAGS = ['night', 'meal', 'morning', 'duty', 'joint', 'partnerOnly', 'afterFight', 'noisy', 'warms', 'cools', 'cleans'] as const;
+const FLAGS = ['night', 'meal', 'morning', 'duty', 'joint', 'partnerOnly', 'afterFight', 'noisy', 'warms', 'cools', 'cleans', 'asksAI'] as const;
 
 function brainAction(a: ActionDef): BrainAction {
   const b: BrainAction = { id: a.id, gives: { ...a.gives }, minutes: a.minutes, effort: a.effort, cost: a.cost, pay: a.pay };
@@ -338,6 +344,7 @@ export function buildRequest(s: LifeState, p: Person = s.people[0]!, seed?: numb
       career: { ...p.career, title: CAREER[p.career.level]!.id, pay: CAREER[p.career.level]!.pay },
       goal: goalForBrain(s, p),
       items: [...s.items],
+      ai: aiForBrain(s, p),
     },
     t: timeOf(s.minute),
     seed: sd,
@@ -459,6 +466,9 @@ function finish(s: LifeState, p: Person, out: EngineEvent[]): void {
   if (e?.warmth) p.warmth = e.warmth;
   if (e?.jobhunt) jobhunt(s, p);
   if (e?.rebuy) rebuy(s, p);
+  if (e?.askAI) ask(s, p);
+  if (e?.aiPlus) subscribe(s, p);
+  if (e?.buy) buy(s, p, e.buy);
   checkGoal(s, p, out);
   if (e?.clean) {
     s.home.mess = clamp(s.home.mess - e.clean);
@@ -493,6 +503,7 @@ function stepPerson(s: LifeState, p: Person, out: EngineEvent[]): void {
   }
   for (const id in p.bored) p.bored[id]! *= RULES.boredomDecay;
   if (p.warmth > 0) p.warmth--;
+  aiMinute(p);
 
   if (there) {
     const user = a.resource ? busyFor(s, p, a.resource) : null;
@@ -540,7 +551,8 @@ function stepPerson(s: LifeState, p: Person, out: EngineEvent[]): void {
     start(s, p, actionById(E.toilet), 'need.bladder', out);
   } else if (N.energy <= RULES.energyCollapse && !a.night) {
     start(s, p, actionById(E.sleep), 'exhausted', out);
-  } else if (N.food <= RULES.foodStarving && !a.eats) {
+  } else if (N.food <= RULES.foodStarving && !a.eats && a.id !== E.earn && a.id !== 'jobhunt') {
+    // (Already working or job hunting for food money: let it finish, do not restart it every minute.)
     const snack = actionById(E.snack);
     if (s.money >= snack.cost) start(s, p, snack, 'hungry', out);
     else start(s, p, actionById(p.career.employed ? E.earn : 'jobhunt'), 'broke', out);

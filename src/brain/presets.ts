@@ -17,6 +17,7 @@ interface Comments {
   home: string;
   temp: string;
   goal: string;
+  ai: string;
   yours: string;
   presets: Record<Exclude<PresetId, 'normal'>, string>;
 }
@@ -33,6 +34,7 @@ const COMMENTS: Record<BrainLocale, Comments> = {
     home: '   The flat: someone has to tidy up',
     temp: '7. TEMPERATURE: too cold or too hot?',
     goal: '8. FUTURE: the life goal and the job',
+    ai: '9. THINKOULA: ask the AI, pay for more, or buy a phone for it',
     yours: 'YOUR PART',
     presets: {
       workaholic: 'Never clocks out',
@@ -52,6 +54,7 @@ const COMMENTS: Record<BrainLocale, Comments> = {
     home: '   Το σπίτι: κάποιος πρέπει να μαζέψει',
     temp: '7. ΘΕΡΜΟΚΡΑΣΙΑ: κρυώνει ή ζεσταίνεται;',
     goal: '8. ΜΕΛΛΟΝ: ο στόχος ζωής και η δουλειά',
+    ai: '9. THINKOULA: ρώτα την, πλήρωσε για παραπάνω, ή πάρε κινητό',
     yours: 'ΤΟ ΔΙΚΟ ΣΟΥ ΚΟΜΜΑΤΙ',
     presets: {
       workaholic: 'Δεν σχολάει ποτέ',
@@ -78,7 +81,7 @@ export function brainSource(preset: PresetId, locale: BrainLocale): string {
   return `function score(a, me, t) {
   // ${c.intro[0]}
   // ${c.intro[1]}
-  const why = { need: 0, clock: 0, money: 0, effort: 0, habit: 0, bored: 0, body: 0, people: 0, home: 0, temp: 0, goal: 0, mine: 0 };
+  const why = { need: 0, clock: 0, money: 0, effort: 0, habit: 0, bored: 0, body: 0, people: 0, home: 0, temp: 0, goal: 0, ai: 0, mine: 0 };
 
   // ${c.needs[0]}
   // ${c.needs[1]}
@@ -147,6 +150,17 @@ export function brainSource(preset: PresetId, locale: BrainLocale): string {
     why.goal += 15 * me.career.warnings;
   if (a.id === "jobhunt")
     why.goal += 40 + me.debt / 20;
+
+  // ${c.ai}
+  if (a.asksAI && me.ai.advice === 0)
+    why.ai += 4 + (100 - me.needs.calm) / 6 + (me.goal ? 4 : 0) + 10 * me.traits.curious;
+  if (a.id === "aiPlus")
+    why.ai += me.ai.limitHits > 1 && me.money > 400 ? 15 * me.traits.curious : -40;
+  if (a.id === "buyPhone" && me.money > 800 && !me.ai.devices.some((d) => d !== "pc"))
+    why.ai += 20 * me.traits.curious;
+  // Big purchases only with money to spare.
+  if ((a.id === "buyPhone" || a.id === "buyLaptop") && me.money < a.cost * 2.5)
+    why.money -= 40;
 
 ${yours}
   return why;

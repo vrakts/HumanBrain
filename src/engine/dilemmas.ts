@@ -1,7 +1,8 @@
 // Dilemmas: which can come up now (conditions, no repeats), answering them,
 // and consequences that arrive days later.
 
-import { DILEMMAS, RULES, type Condition, type DilemmaDef } from '../content';
+import { AI, DILEMMAS, RULES, type Condition, type DilemmaDef } from '../content';
+import { suggestChoice } from './ai';
 import { inHours, isAsleep, timeOf } from './core';
 import { applyOutcome, remember } from './progress';
 import { nextFloat, nextInt } from './rng';
@@ -23,6 +24,8 @@ export function conditionHolds(s: LifeState, p: Person, c: Condition | undefined
   if (c.employed !== undefined && p.career.employed !== c.employed) return false;
   if (c.minLevel !== undefined && p.career.level < c.minLevel) return false;
   if (c.minPerf !== undefined && p.career.perf < c.minPerf) return false;
+  if (c.aiLimited && !(p.ai.used >= AI.freePerDay && p.ai.plusUntil <= s.minute)) return false;
+  if (c.aiHeavy !== undefined && p.ai.used < c.aiHeavy) return false;
   return true;
 }
 
@@ -53,7 +56,8 @@ export function triggerDilemma(s: LifeState, p: Person, out: EngineEvent[]): voi
 export function answer(s: LifeState, p: Person, i: number, k: number, out: EngineEvent[]): void {
   const d = DILEMMAS[i]!;
   const self = k < 0;
-  if (self) {
+  if (self && p.ai.advice > 0) k = suggestChoice(p, i); // advised: Thinkoula's pick
+  else if (self) {
     const w = d.choices.map((c) => p.traits[c.trait] + nextFloat(s.rng) * RULES.dilemmaNoise);
     k = w.indexOf(Math.max(...w));
   }

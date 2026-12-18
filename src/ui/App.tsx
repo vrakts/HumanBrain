@@ -1,6 +1,7 @@
 import { useEffect } from 'preact/hooks';
 import { NEED_IDS } from '../content';
 import { feeling, outside } from '../engine/home';
+import { suggestChoice } from '../engine/ai';
 import { Scene } from '../scene/Scene';
 import type { Speed, Tab } from './game';
 import { useFrame, useGame } from './hooks';
@@ -45,6 +46,12 @@ export function App() {
           </button>
         </div>
       </header>
+      {g.pwa.state.updateReady && (
+        <div class="update" role="status">
+          <span>{tx.t('pwa.update')}</span>
+          <button onClick={() => void g.updateApp()}>{tx.t('pwa.updateNow')}</button>
+        </div>
+      )}
       <main>
         <section>
           <LiveScene />
@@ -116,9 +123,12 @@ function Dilemma() {
   const d = tx.dilemma(dl.index);
   const answer = (choice: number) => void g.command({ type: 'answer', choice });
   const q = g.life.people.length > 1 ? `${tx.name(p)}: ${d.q}` : d.q;
+  // With fresh advice, Thinkoula has an opinion.
+  const tip = p.ai.advice > 0 ? d.choices[suggestChoice(p, dl.index)] : null;
   return (
     <div class="dilemma" role="region" aria-live="polite" aria-label={q}>
       <h2>{q}</h2>
+      {tip && <p class="tip">{tx.t('ai.suggests', { choice: tip })}</p>}
       <div>
         {d.choices.map((c, k) => <button onClick={() => answer(k)}>{c}</button>)}
         <button class="self" onClick={() => answer(-1)}>{tx.t('dil.self')}</button>

@@ -56,7 +56,7 @@ export const DEBT = {
   bailiffAt: 600,
   bailiffEveryDays: 7,
   /** What the bailiff takes, in order. */
-  seize: ['tv', 'pc'],
+  seize: ['tv', 'laptop', 'pc', 'phone'],
 } as const;
 
 /** Things in the flat at the start. */

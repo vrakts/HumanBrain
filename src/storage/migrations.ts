@@ -3,6 +3,7 @@
 
 import { ACTIONS, DILEMMAS, ITEMS, NEED_IDS, PLACES, PROFILES, RULES, TRAIT_IDS, type Floor } from '../content';
 import { newCareer, newSkills } from '../engine/progress';
+import { newAi } from '../engine/ai';
 import { startRhythm } from '../engine/body';
 import { brainSource, presetOf, type PresetId } from '../brain/presets';
 import { SAVE_VERSION } from '../engine/life';
@@ -203,6 +204,7 @@ const v4to5: Migration = {
       goalsDone: [],
       freelance: 0,
       dayAcc: { minutes: {}, well: 0, n: 0 },
+      ai: newAi(),
     }) as unknown as Person);
     const life: LifeState = {
       ...(l as LifeState),
@@ -219,7 +221,17 @@ const v4to5: Migration = {
   },
 };
 
-export const MIGRATIONS: readonly Migration[] = [v1to2, v2to3, v3to4, v4to5];
+/** v6: Thinkoula, the AI helper (per person). */
+const v5to6: Migration = {
+  from: 5,
+  to: 6,
+  run(o) {
+    const l = o as Old;
+    return { ...l, version: 6, people: (l.people as Old[]).map((p) => ({ ...p, ai: newAi() })) } as Raw;
+  },
+};
+
+export const MIGRATIONS: readonly Migration[] = [v1to2, v2to3, v3to4, v4to5, v5to6];
 
 /** Upgrades a raw life of any known version to the current one. */
 export function migrate(raw: Raw, ctx: MigrationContext): LifeState {

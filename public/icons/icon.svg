@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" fill="#3d55c9"/>
+  <!-- the building in section, as in the game -->
+  <rect x="96" y="120" width="320" height="300" fill="#1a2145"/>
+  <rect x="112" y="136" width="136" height="80" fill="#7f90ea"/>
+  <rect x="264" y="136" width="136" height="80" fill="#8fdcd5"/>
+  <rect x="112" y="228" width="136" height="80" fill="#ffd24d"/>
+  <rect x="264" y="228" width="136" height="80" fill="#f58b6c"/>
+  <rect x="112" y="320" width="288" height="84" fill="#cfd6ee"/>
+  <path d="M80 104h352v20H80z" fill="#1a2145"/>
+  <!-- the person -->
+  <g transform="translate(330 400)">
+    <path d="M-14-46h10v46h-10zM4-46h10v46H4z" fill="#26305f"/>
+    <path d="M-18-90q0-10 10-10h16q10 0 10 10v44h-36z" fill="#e4452e"/>
+    <circle cy="-118" r="18" fill="#efb48c"/>
+    <path d="M-20-122q-2-22 20-22 20 0 18 18l-10-6q-10 4-18 2l-2 10z" fill="#3a2418"/>
+  </g>
+  <!-- a thought bubble with code -->
+  <circle cx="190" cy="270" r="0" fill="none"/>
+  <rect x="140" y="236" width="110" height="64" rx="18" fill="#fff"/>
+  <path d="M175 256l-14 12 14 12M215 256l14 12-14 12" fill="none" stroke="#d9361f" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="262" cy="312" r="8" fill="#fff"/><circle cx="280" cy="330" r="5" fill="#fff"/>
+</svg>

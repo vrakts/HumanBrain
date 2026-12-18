@@ -97,7 +97,19 @@ export interface ActionDef {
     rebuy?: boolean;
     /** Look for a job: may get hired. */
     jobhunt?: boolean;
+    /** Buy a thing for the flat (a device). */
+    buy?: string;
+    /** Ask the AI helper for advice. */
+    askAI?: boolean;
+    /** Subscribe to the paid AI plan. */
+    aiPlus?: boolean;
   };
+  /** Done right where one is, when a portable device allows it (the AI on a phone). */
+  portable?: boolean;
+  /** Needs at least one of these things. */
+  needsAnyItem?: string[];
+  /** The brain sees this: asking the AI. */
+  asksAI?: boolean;
   /** Makes the flat messier by this much (cooking, eating). */
   mess?: number;
   /** Tidies up (the brain sees this). */
@@ -196,6 +208,8 @@ export interface Outcome {
   relation?: Partial<Record<RelationMeter, number>>;
   /** Tidy up the flat by this much. */
   tidy?: number;
+  /** Subscribe to the paid AI plan. */
+  aiPlus?: boolean;
   /** Career: up one level / quit the job / get hired. */
   promote?: boolean;
   quit?: boolean;
@@ -226,6 +240,10 @@ export interface Condition {
   employed?: boolean;
   minLevel?: number;
   minPerf?: number;
+  /** Has used up the free AI questions today (and has no paid plan). */
+  aiLimited?: boolean;
+  /** Has asked the AI at least this many times today. */
+  aiHeavy?: number;
 }
 
 export interface DilemmaDef {

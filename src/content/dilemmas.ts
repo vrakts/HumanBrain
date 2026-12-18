@@ -148,6 +148,16 @@ export const DILEMMAS: readonly DilemmaDef[] = [
     { effect: { energy: -8 }, money: -6, skills: { cooking: 3 }, relation: { closeness: 6, trust: 3 }, trait: 'sociable' },
     { effect: {}, money: -18, relation: { closeness: 2 }, trait: 'lazy' },
   ] },
+  // ---- Thinkoula
+  { id: 'aiLimit', when: { aiLimited: true }, cooldownDays: 5, choices: [
+    { effect: { purpose: 4 }, money: 0, aiPlus: true, trait: 'curious' },
+    { effect: { calm: 4, purpose: 4 }, money: 0, trait: 'stubborn' },
+    { effect: { social: 15 }, money: 0, skills: { charm: 2 }, trait: 'sociable' },
+  ] },
+  { id: 'aiPlantName', when: { aiHeavy: 6 }, cooldownDays: 7, choices: [
+    { effect: { calm: 3 }, money: 0, trait: 'lazy', later: { days: 3, chance: 0.5, good: { effect: { fun: 8 } }, bad: { effect: { purpose: -8 } } } },
+    { effect: { purpose: 8, fun: 4 }, money: 0, trait: 'curious' },
+  ] },
 ];
 
 export const EVENTS: readonly EventDef[] = [

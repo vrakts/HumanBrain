@@ -237,3 +237,6 @@ header .icon { background: rgb(255 255 255 / 0.18); color: #fff; min-width: 44px
 @keyframes flicker { 0% { fill: #8fd0ee; } 25% { fill: #ffd24d; } 50% { fill: #8fdcd5; } 75% { fill: #f58b6c; } }
 .cloud path { animation: sulk 3s ease-in-out infinite; }
 @keyframes sulk { 50% { transform: translateX(2px); } }
+.update { display: flex; gap: 12px; align-items: center; justify-content: space-between; background: #ffc933; color: #1a2145; padding: 6px max(16px, 3vw); font-weight: 600; }
+.update button { background: #1a2145; color: #fff; }
+.dilemma .tip { margin-top: 6px; font-weight: 600; font-size: 15px; }

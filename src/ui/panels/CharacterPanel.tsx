@@ -97,6 +97,7 @@ export function CharacterPanel() {
           ))}
         </div>
       </fieldset>
+      <AppInstall />
       <fieldset>
         <legend>{tx.t('char.theme')}</legend>
         <div class="acts">
@@ -222,5 +223,21 @@ function Household() {
         {sureOut ? tx.t('household.sure') : tx.t('household.moveOut', { name: tx.name(other) })}
       </button>
     </>
+  );
+}
+
+/** Install as an app (PWA): a button where the browser offers it, steps on iPhone. */
+function AppInstall() {
+  const g = useGame();
+  const tx = g.text;
+  const st = g.pwa.state;
+  return (
+    <fieldset>
+      <legend>{tx.t('pwa.title')}</legend>
+      {st.installed ? <p class="note">{tx.t('pwa.installed')}</p>
+        : st.canInstall ? <div class="acts"><button class="go" onClick={() => void g.pwa.install()}>{tx.t('pwa.install')}</button></div>
+        : st.ios ? <p class="note">{tx.t('pwa.ios')}</p>
+        : <p class="note">{tx.t('pwa.other')}</p>}
+    </fieldset>
   );
 }

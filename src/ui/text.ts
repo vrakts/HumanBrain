@@ -119,6 +119,12 @@ export class Text {
       case 'rebuy': return this.t('log.rebuy', { item: this.k(`item.${m.item}`) });
       case 'skillUp': return this.t('log.skillUp', { skill: this.k(`skill.${m.skill}`), step: m.step });
       case 'freelance': return '';
+      case 'aiAdvice': return this.t('log.aiAdvice');
+      case 'aiWrong': return this.t('log.aiWrong');
+      case 'aiLimit': return this.t('log.aiLimit');
+      case 'aiPlus': return this.t('log.aiPlus');
+      case 'aiHeavy': return this.t('log.aiHeavy');
+      case 'bought': return this.t('log.bought', { item: this.k(`item.${m.item}`) });
       case 'start': return this.t('log.start', { act: this.act(m.act), why: this.reason(m.why) });
       case 'rent': return this.t('log.rent', { amount: m.amount });
       case 'rentShort': return this.t('log.rentShort', { amount: m.amount });

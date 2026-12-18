@@ -14,6 +14,7 @@ import type { Locale } from '../i18n';
 import { deleteLife, files, listLives, loadCurrent, loadLifeById, newLifeId, saveLife, type LifeMeta } from '../storage';
 import { randomSeed } from '../storage/seed';
 import { loadPrefs, savePrefs, type Prefs } from './prefs';
+import { Pwa } from './pwa';
 import { Sound, type Cue } from './sound';
 import { Text } from './text';
 
@@ -100,6 +101,7 @@ export class Game {
   private frameListeners = new Set<Listener>();
 
   readonly sound: Sound;
+  readonly pwa: Pwa;
   /** Newest journal line already heard, to play cues for new ones only. */
   private heard: LogEntry | undefined;
 
@@ -109,6 +111,13 @@ export class Game {
   ) {
     this.brain = new WorkerBrain(makeWorker);
     this.sound = new Sound(this.prefs.sound);
+    this.pwa = new Pwa(() => this.changed());
+  }
+
+  /** Saves, then switches to the new version of the app. */
+  async updateApp(): Promise<void> {
+    await this.save();
+    this.pwa.update();
   }
 
   /** Plays the most important cue among journal lines written since last time. */
