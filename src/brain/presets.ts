@@ -12,6 +12,7 @@ interface Comments {
   clock: string;
   effort: string;
   memory: string;
+  body: string;
   yours: string;
   presets: Record<Exclude<PresetId, 'normal'>, string>;
 }
@@ -23,6 +24,7 @@ const COMMENTS: Record<BrainLocale, Comments> = {
     clock: '2. CLOCK: sleep, meals, office hours',
     effort: '3. EFFORT: laziness has an opinion',
     memory: '4. MEMORY: what turned out well before',
+    body: '5. BODY: what the body asks for today',
     yours: 'YOUR PART',
     presets: {
       workaholic: 'Never clocks out',
@@ -37,6 +39,7 @@ const COMMENTS: Record<BrainLocale, Comments> = {
     clock: '2. ΡΟΛΟΙ: ύπνος, γεύματα, ωράριο',
     effort: '3. ΚΟΠΟΣ: η τεμπελιά έχει γνώμη',
     memory: '4. ΜΝΗΜΗ: ό,τι βγήκε σε καλό',
+    body: '5. ΣΩΜΑ: τι ζητάει σήμερα το σώμα',
     yours: 'ΤΟ ΔΙΚΟ ΣΟΥ ΚΟΜΜΑΤΙ',
     presets: {
       workaholic: 'Δεν σχολάει ποτέ',
@@ -63,7 +66,7 @@ export function brainSource(preset: PresetId, locale: BrainLocale): string {
   return `function score(a, me, t) {
   // ${c.intro[0]}
   // ${c.intro[1]}
-  const why = { need: 0, clock: 0, money: 0, effort: 0, habit: 0, bored: 0, mine: 0 };
+  const why = { need: 0, clock: 0, money: 0, effort: 0, habit: 0, bored: 0, body: 0, mine: 0 };
 
   // ${c.needs[0]}
   // ${c.needs[1]}
@@ -93,6 +96,7 @@ export function brainSource(preset: PresetId, locale: BrainLocale): string {
     why.clock += open ? 25 + 50 * me.traits.discipline
                       : -80;
     if (me.money < 40) why.money += 25;
+    why.money += Math.min(60, me.debt / 2);
   }
 
   // ${c.effort}
@@ -101,6 +105,9 @@ export function brainSource(preset: PresetId, locale: BrainLocale): string {
   // ${c.memory}
   why.habit += me.habits[a.id];
   why.bored -= me.bored[a.id];
+
+  // ${c.body}
+  why.body += me.body.wants[a.id] || 0;
 
 ${yours}
   return why;

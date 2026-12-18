@@ -63,7 +63,8 @@ export class Text {
   /** "Monday 07:30, €120" */
   header(life: LifeState): string {
     const t = timeOf(life.minute);
-    return this.t('app.clock', { day: this.k(`day.${(t.day - 1) % 7}`), time: this.clock(life.minute), money: this.money(life.money) });
+    const clock = this.t('app.clock', { day: this.k(`day.${(t.day - 1) % 7}`), time: this.clock(life.minute), money: this.money(life.money) });
+    return life.debt >= 0.5 ? `${clock} (${this.t('app.debt', { debt: this.money(life.debt) })})` : clock;
   }
 
   /** "D1, 07:30" */
@@ -75,6 +76,7 @@ export class Text {
     switch (m.k) {
       case 'start': return this.t('log.start', { act: this.act(m.act), why: this.reason(m.why) });
       case 'rent': return this.t('log.rent', { amount: m.amount });
+      case 'rentShort': return this.t('log.rentShort', { amount: m.amount });
       case 'accident': return this.t('log.accident');
       case 'refused': return this.t('log.refused', { act: this.act(m.act) });
       case 'dilemma': {
@@ -97,7 +99,7 @@ export class Text {
         const i = DILEMMAS.findIndex((d) => d.id === s.dil);
         return this.dilemma(i).choices[s.choice] ?? '';
       }
-      case 'event': return this.t('say.event', { ev: this.k(`ev.${s.ev}`) });
+      case 'event': return hasText(`say.${s.ev}`) ? this.k(`say.${s.ev}`) : this.t('say.event', { ev: this.k(`ev.${s.ev}`) });
       case 'refuse': return this.t('say.refuse');
       case 'brain': return this.t('say.brain');
     }

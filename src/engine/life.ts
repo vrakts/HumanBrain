@@ -6,12 +6,13 @@ import {
   actionById, profileById, type ActionDef, type NeedDelta, type Needs, type Floor,
 } from '../content';
 import type { BrainAction, ScoreRequest, ScoreResponse } from '../brain/types';
+import { activePhases, advanceRhythms, decayFactor, effectiveTraits, ensureRhythms, wants } from './body';
 import { nextFloat, nextInt, nextUint, seedRng } from './rng';
 import type {
   Command, EngineEvent, LifeState, OptionScore, Point, Reason,
 } from './state';
 
-export const SAVE_VERSION = 2;
+export const SAVE_VERSION = 3;
 
 const clamp = (v: number, a = 0, b = 100) => Math.max(a, Math.min(b, v));
 
@@ -43,7 +44,7 @@ export function newLife(o: NewLifeOptions): LifeState {
   const p = profileById(o.profile ?? 'man');
   const home = PLACES.home;
   const zero = Object.fromEntries(ACTIONS.map((a) => [a.id, 0]));
-  return {
+  const s: LifeState = {
     version: SAVE_VERSION,
     seed: o.seed >>> 0,
     rng: seedRng(o.seed),
@@ -52,6 +53,7 @@ export function newLife(o: NewLifeOptions): LifeState {
     name: o.name ?? '',
     minute: RULES.startMinute,
     money: p.startMoney,
+    debt: 0,
     needs: { ...p.startNeeds },
     traits: { ...p.traits },
     habits: { ...zero },
@@ -67,11 +69,14 @@ export function newLife(o: NewLifeOptions): LifeState {
     nextDilemma: RULES.firstDilemma,
     dilemma: null,
     auto: false,
+    rhythms: {},
     brain: { src: o.brainSrc, preset: o.preset },
     log: [],
     history: [],
     origin: { profile: p.id, name: o.name ?? '', brain: { src: o.brainSrc, preset: o.preset } },
   };
+  ensureRhythms(s);
+  return s;
 }
 
 /** Starts the first decision of a new life. */
@@ -98,14 +103,29 @@ function note(s: LifeState, msg: LifeState['log'][number]['msg']): void {
   if (s.log.length > RULES.logSize) s.log.length = RULES.logSize;
 }
 
+/** Adds or takes money. Income pays debt first; what cannot be paid becomes debt. */
+export function addMoney(s: LifeState, delta: number): void {
+  if (delta > 0 && s.debt > 0) {
+    const pay = Math.min(delta, s.debt);
+    s.debt -= pay;
+    delta -= pay;
+  }
+  s.money += delta;
+  if (s.money < 0) {
+    s.debt += -s.money;
+    s.money = 0;
+  }
+}
+
 function applyEffect(s: LifeState, g: NeedDelta, money = 0): void {
   for (const n of NEED_IDS) if (g[n] !== undefined) s.needs[n] = clamp(s.needs[n] + g[n]!);
-  s.money = Math.max(0, s.money + money);
+  addMoney(s, money);
 }
 
 function pathTo(s: LifeState, a: ActionDef): Point[] {
   const y = PLACES.floorY[a.floor];
   const onFloor = s.pos.floor === a.floor && s.pos.y === y;
+  if (onFloor && s.pos.x === a.x) return [];
   if (onFloor) return [{ x: a.x, y, floor: a.floor }];
   const pts: Point[] = [];
   if (s.pos.x !== PLACES.liftX) pts.push({ x: PLACES.liftX, y: s.pos.y, floor: s.pos.floor });
@@ -194,16 +214,23 @@ function brainAction(a: ActionDef): BrainAction {
 
 /** The request to send to the brain for the pending decision. */
 export function buildRequest(s: LifeState, seed = s.pending?.seed ?? 0): ScoreRequest {
+  const phases = activePhases(s);
   return {
     actions: ACTIONS.map(brainAction),
     me: {
       name: s.name,
       gender: s.gender,
       needs: { ...s.needs },
-      traits: { ...s.traits },
-      habits: { ...s.habits },
-      bored: { ...s.bored },
+      traits: effectiveTraits(s, phases),
+      // Every action has an entry, even ones added after this life began.
+      habits: Object.fromEntries(ACTIONS.map((a) => [a.id, s.habits[a.id] ?? 0])),
+      bored: Object.fromEntries(ACTIONS.map((a) => [a.id, s.bored[a.id] ?? 0])),
       money: s.money,
+      debt: s.debt,
+      body: {
+        phases: phases.map((a) => ({ rhythm: a.rhythm, phase: a.phase.id, day: a.day, days: a.days })),
+        wants: wants(phases),
+      },
     },
     t: timeOf(s.minute),
     seed,
@@ -286,18 +313,28 @@ export function step(s: LifeState, out: EngineEvent[]): void {
   const a = actionById(s.act!);
   const there = isThere(s);
   const asleep = there && !!a.night;
-  const profile = profileById(s.profile);
+  advanceRhythms(s);
+  const phases = activePhases(s);
 
   for (const n of NEEDS) {
     const k = asleep ? (n.id === 'energy' ? 0 : RULES.sleepDecay) : 1;
-    s.needs[n.id] = clamp(s.needs[n.id] - (n.decayPerHour * (profile.decay[n.id] ?? 1) / 60) * k);
+    s.needs[n.id] = clamp(s.needs[n.id] - (n.decayPerHour * decayFactor(s, n.id, phases) / 60) * k);
+  }
+  // Events of the current phases (e.g. cramps), by chance per minute.
+  for (const a of phases) {
+    for (const pe of a.phase.events ?? []) {
+      if (nextFloat(s.rng) < pe.perDay / 1440) happen(s, pe.ev, out);
+    }
   }
   for (const id in s.bored) s.bored[id]! *= RULES.boredomDecay;
 
   if (s.minute % 1440 === 0) {
-    const r = Math.min(s.money, ECONOMY.dailyRent);
-    s.money -= r;
-    note(s, { k: 'rent', amount: Math.round(r) });
+    const short = Math.max(0, ECONOMY.dailyRent - s.money);
+    addMoney(s, -ECONOMY.dailyRent);
+    if (short > 0) {
+      s.needs.calm = clamp(s.needs.calm + ECONOMY.unpaidRentCalm);
+      note(s, { k: 'rentShort', amount: Math.round(short) });
+    } else note(s, { k: 'rent', amount: ECONOMY.dailyRent });
   }
 
   if (there) {
@@ -305,7 +342,7 @@ export function step(s: LifeState, out: EngineEvent[]): void {
       const g = a.gives[n];
       if (g !== undefined) s.needs[n] = clamp(s.needs[n] + (g * a.rate) / a.minutes);
     }
-    s.money = Math.max(0, s.money + (a.pay - a.cost) / a.minutes);
+    addMoney(s, (a.pay - a.cost) / a.minutes);
     if (--s.left <= 0) return finish(s);
   }
 
@@ -358,6 +395,14 @@ function answer(s: LifeState, i: number, k: number, out: EngineEvent[]): void {
   s.dilemma = null;
 }
 
+function happen(s: LifeState, ev: string, out: EngineEvent[]): void {
+  const e = EVENTS.find((x) => x.id === ev);
+  if (!e) throw new Error(`Unknown event ${ev}`);
+  applyEffect(s, e.effect, e.money);
+  note(s, { k: 'event', ev: e.id });
+  out.push({ type: 'say', say: { k: 'event', ev: e.id } });
+}
+
 // ---------------------------------------------------------------- commands
 
 /**
@@ -381,14 +426,9 @@ export function applyCommand(s: LifeState, cmd: Command, out: EngineEvent[]): vo
       else s.pending = { kind: 'order', act: a.id, seed: nextUint(s.rng) };
       return;
     }
-    case 'event': {
-      const e = EVENTS.find((x) => x.id === cmd.ev);
-      if (!e) throw new Error(`Unknown event ${cmd.ev}`);
-      applyEffect(s, e.effect, e.money);
-      note(s, { k: 'event', ev: e.id });
-      out.push({ type: 'say', say: { k: 'event', ev: e.id } });
+    case 'event':
+      happen(s, cmd.ev, out);
       return;
-    }
     case 'randomDilemma':
       if (s.dilemma === null) triggerDilemma(s, out);
       return;
@@ -414,10 +454,16 @@ export function applyCommand(s: LifeState, cmd: Command, out: EngineEvent[]): vo
       s.brain = { src: cmd.src, preset: cmd.preset };
       note(s, { k: 'brainReverted' });
       return;
+    case 'rhythm': {
+      const r = s.rhythms[cmd.id];
+      if (r) r.on = cmd.on;
+      return;
+    }
     case 'profile': {
       const p = profileById(cmd.profile);
       s.profile = p.id;
       s.gender = p.gender;
+      ensureRhythms(s);
       return;
     }
   }

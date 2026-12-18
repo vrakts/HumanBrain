@@ -18,9 +18,10 @@ export const ACTIONS: readonly ActionDef[] = [
   action({ id: 'game', x: 352, floor: 1, minutes: 60, gives: { fun: 42, social: 6, energy: -4 }, screen: '#ffc933', anim: 'busy' }),
   action({ id: 'code', x: 352, floor: 1, minutes: 75, gives: { purpose: 36, fun: 18, energy: -7 }, effort: 6, screen: '#3dd68c', anim: 'busy' }),
   action({ id: 'call', x: 238, floor: 1, minutes: 20, gives: { social: 36, calm: 6 }, from: 9, to: 23 }),
-  action({ id: 'work', x: 92, floor: 2, minutes: 60, gives: { purpose: 9, social: 4, calm: -6, fun: -4, energy: -3 }, duty: true, pay: 14, noBoredom: true, anim: 'busy' }),
+  action({ id: 'work', x: 92, floor: 2, minutes: 60, gives: { purpose: 4, social: 4, calm: -5, fun: -3, energy: -2 }, duty: true, pay: 16, noBoredom: true, anim: 'busy' }),
   action({ id: 'tavern', x: 250, floor: 2, minutes: 110, gives: { food: 65, social: 50, fun: 30, calm: 12, energy: -8 }, cost: 22, from: 13, to: 24, effort: 8, eats: true }),
   action({ id: 'run', x: 338, floor: 2, minutes: 40, gives: { calm: 34, purpose: 14, fun: 6, energy: -14, hygiene: -28 }, from: 6, to: 22, effort: 22, anim: 'walk' }),
   action({ id: 'walk', x: 324, floor: 2, minutes: 40, gives: { calm: 24, fun: 14, social: 8, energy: -4 }, from: 7, to: 23, effort: 8 }),
+  action({ id: 'heatpad', x: 300, floor: 1, minutes: 30, gives: { calm: 22, energy: 6 }, pose: 'sofa', cost: 0.5 }),
   action({ id: 'stare', x: 66, floor: 0, minutes: 20, gives: { calm: 12 }, pose: 'lie' }),
 ];

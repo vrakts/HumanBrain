@@ -17,6 +17,7 @@ export type Reason =
 export type Msg =
   | { k: 'start'; act: string; why: Reason }
   | { k: 'rent'; amount: number }
+  | { k: 'rentShort'; amount: number }
   | { k: 'accident' }
   | { k: 'refused'; act: string }
   | { k: 'dilemma'; dil: string; choice: number; self: boolean }
@@ -76,13 +77,23 @@ export type Command =
   | { type: 'auto'; on: boolean }
   | { type: 'brain'; src: string; preset: string | null }
   | { type: 'revertBrain'; src: string; preset: string | null }
-  | { type: 'profile'; profile: string };
+  | { type: 'profile'; profile: string }
+  | { type: 'rhythm'; id: string; on: boolean };
 
 export interface HistoryEntry {
   minute: number;
   cmd: Command;
   /** Applied while a decision was pending (only brain reverts). */
   duringPending?: true;
+}
+
+export interface RhythmState {
+  /** Minute the current cycle started. */
+  start: number;
+  /** Length of the current cycle in days. */
+  days: number;
+  /** The player can switch a rhythm off. */
+  on: boolean;
 }
 
 export interface LifeState {
@@ -94,6 +105,8 @@ export interface LifeState {
   name: string;
   minute: number;
   money: number;
+  /** Owed money. New income pays it off first. */
+  debt: number;
   needs: Needs;
   traits: Traits;
   habits: Record<string, number>;
@@ -112,6 +125,8 @@ export interface LifeState {
   /** Index into DILEMMAS while one waits for an answer. */
   dilemma: number | null;
   auto: boolean;
+  /** Body rhythms by id (see content/rhythms.ts). */
+  rhythms: Record<string, RhythmState>;
   brain: { src: string; preset: string | null };
   log: LogEntry[];
   history: HistoryEntry[];

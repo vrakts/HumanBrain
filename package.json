@@ -10,7 +10,9 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
-    "test:e2e": "playwright test --trace off"
+    "test:e2e": "playwright test --trace off",
+    "simulate": "vite build --ssr scripts/simulate.ts --outDir .sim --emptyOutDir --logLevel warn && node .sim/simulate.js",
+    "trace": "vite build --ssr scripts/dev/trace.ts --outDir .sim --emptyOutDir --logLevel warn && node .sim/trace.js"
   },
   "dependencies": {
     "@fontsource/commissioner": "^5.3.1",

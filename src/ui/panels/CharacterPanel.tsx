@@ -1,5 +1,5 @@
 import { useRef, useState } from 'preact/hooks';
-import { PROFILES, TRAIT_IDS, type TraitId } from '../../content';
+import { PROFILES, TRAIT_IDS, profileById, type TraitId } from '../../content';
 import { LOCALES, translate } from '../../i18n';
 import type { Theme } from '../prefs';
 import { useGame } from '../hooks';
@@ -64,6 +64,17 @@ export function CharacterPanel() {
         </div>
         <p class="note">{tx.t('char.genderNote')}</p>
       </fieldset>
+
+      {profileById(life.profile).rhythms.map((id) => (
+        <div>
+          <label class="chk">
+            <input type="checkbox" checked={life.rhythms[id]?.on ?? false}
+              onChange={(e) => void g.command({ type: 'rhythm', id, on: (e.target as HTMLInputElement).checked })} />
+            {tx.k(`rhythm.${id}.label`)}
+          </label>
+          <p class="note">{tx.k(`rhythm.${id}.note`)}</p>
+        </div>
+      ))}
 
       <div class="traits">
         {TRAIT_IDS.map((k) => (

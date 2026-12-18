@@ -25,6 +25,13 @@ export interface BrainSelf {
   habits: Record<string, number>;
   bored: Record<string, number>;
   money: number;
+  /** Owed money (unpaid rent, bills). */
+  debt: number;
+  /** Body rhythms: active phases and what the body asks for (score bonus per action). */
+  body: {
+    phases: { rhythm: string; phase: string; day: number; days: number }[];
+    wants: Record<string, number>;
+  };
 }
 
 /** What score() receives as `t`. */

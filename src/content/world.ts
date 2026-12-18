@@ -1,14 +1,14 @@
 import type { EconomyDef, NeedDef, PlaceDef, ProfileDef } from './types';
 
 export const NEEDS: readonly NeedDef[] = [
-  { id: 'energy', decayPerHour: 4.4 },
+  { id: 'energy', decayPerHour: 3.0 },
   { id: 'food', decayPerHour: 5.5 },
   { id: 'bladder', decayPerHour: 9 },
   { id: 'hygiene', decayPerHour: 3 },
   { id: 'social', decayPerHour: 4 },
-  { id: 'fun', decayPerHour: 6 },
-  { id: 'calm', decayPerHour: 2.6 },
-  { id: 'purpose', decayPerHour: 2.6 },
+  { id: 'fun', decayPerHour: 5 },
+  { id: 'calm', decayPerHour: 3.2 },
+  { id: 'purpose', decayPerHour: 3.4 },
 ];
 
 export const PLACES: PlaceDef = {
@@ -18,7 +18,7 @@ export const PLACES: PlaceDef = {
   home: { x: 66, floor: 0 },
 };
 
-export const ECONOMY: EconomyDef = { dailyRent: 32 };
+export const ECONOMY: EconomyDef = { dailyRent: 32, unpaidRentCalm: -20 };
 
 /** Tunable numbers of the decision model. Phase 2 balances these. */
 export const RULES = {
@@ -45,8 +45,8 @@ export const RULES = {
   refuseSpread: 90,
   /** First dilemma minute, then every min + random * spread minutes. */
   firstDilemma: 720,
-  dilemmaMin: 300,
-  dilemmaSpread: 420,
+  dilemmaMin: 720,
+  dilemmaSpread: 720,
   /** Random weight when deciding a dilemma alone. */
   dilemmaNoise: 0.4,
   /** Emergencies. */
@@ -65,9 +65,8 @@ export const RULES = {
 const baseNeeds = { energy: 82, food: 42, bladder: 30, hygiene: 55, social: 60, fun: 58, calm: 74, purpose: 60 };
 const baseTraits = { discipline: 0.6, sociable: 0.5, curious: 0.6, lazy: 0.4, stubborn: 0.5 };
 
-// The two profiles currently share their numbers. Differences are a design
-// decision still open (see CLAUDE.md); put them in `decay`, `traits`,
-// `startNeeds` or `brain` here, never in the engine.
+// Profile differences are physiological and live here as data, never in
+// the engine. Personality (traits) is the same: the player sets it per person.
 export const PROFILES: readonly ProfileDef[] = [
   {
     id: 'man',
@@ -76,9 +75,11 @@ export const PROFILES: readonly ProfileDef[] = [
     traits: baseTraits,
     startNeeds: baseNeeds,
     startMoney: 120,
-    decay: {},
+    // Larger calorie needs on average.
+    decay: { food: 1.1 },
     appearance: { hair: 'short', beard: true, skin: '#efb48c', hairColor: '#3a2418', shirt: '#e4452e', shirtShade: '#b92c18', pants: '#26305f' },
     brain: 'normal',
+    rhythms: [],
   },
   {
     id: 'woman',
@@ -90,5 +91,6 @@ export const PROFILES: readonly ProfileDef[] = [
     decay: {},
     appearance: { hair: 'long', beard: false, skin: '#e9a982', hairColor: '#5a2e1a', shirt: '#2f9e8f', shirtShade: '#1f6f64', pants: '#3a2f6b' },
     brain: 'normal',
+    rhythms: ['cycle'],
   },
 ];

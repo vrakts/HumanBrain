@@ -2,6 +2,7 @@ export * from './types';
 export { ACTIONS } from './actions';
 export { DILEMMAS, EVENTS } from './dilemmas';
 export { NEEDS, PLACES, ECONOMY, RULES, PROFILES } from './world';
+export { RHYTHMS } from './rhythms';
 
 import { ACTIONS } from './actions';
 import { PROFILES } from './world';

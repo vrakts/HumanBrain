@@ -44,4 +44,6 @@ export const EVENTS: readonly EventDef[] = [
   { id: 'pizza', effect: { food: 45, social: 40, fun: 20 }, money: 0 },
   { id: 'car', effect: { calm: -28 }, money: -120 },
   { id: 'success', effect: { purpose: 45, fun: 15 }, money: 0 },
+  // Body events: only happen through rhythms, not offered as a button.
+  { id: 'cramps', effect: { calm: -18, energy: -10, fun: -8 }, money: 0, hidden: true },
 ];

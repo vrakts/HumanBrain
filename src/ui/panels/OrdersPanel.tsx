@@ -14,7 +14,7 @@ export function OrdersPanel() {
       </div>
       <h2>{tx.t('cmd.events')}</h2>
       <div class="acts">
-        {EVENTS.map((e) => <button onClick={() => void g.event(e.id)}>{tx.k(`ev.${e.id}`)}</button>)}
+        {EVENTS.filter((e) => !e.hidden).map((e) => <button onClick={() => void g.event(e.id)}>{tx.k(`ev.${e.id}`)}</button>)}
         <button disabled={g.life.dilemma !== null} onClick={() => void g.command({ type: 'randomDilemma' })}>
           {tx.t('cmd.randomDilemma')}
         </button>

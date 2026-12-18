@@ -1,7 +1,8 @@
 // Save migrations. Each entry upgrades a save by one version.
 // Never edit an old migration: add a new one and bump SAVE_VERSION.
 
-import { ACTIONS, DILEMMAS, NEED_IDS, PLACES, RULES, TRAIT_IDS, type Floor } from '../content';
+import { ACTIONS, DILEMMAS, NEED_IDS, PLACES, PROFILES, RULES, TRAIT_IDS, type Floor } from '../content';
+import { startRhythm } from '../engine/body';
 import { brainSource, presetOf, type PresetId } from '../brain/presets';
 import { SAVE_VERSION } from '../engine/life';
 import { seedRng } from '../engine/rng';
@@ -64,7 +65,8 @@ const v1to2: Migration = {
     const act = typeof o.act === 'string' && ids.has(o.act) ? o.act : null;
     const dil = typeof o.dil === 'number' && o.dil >= 0 && o.dil < DILEMMAS.length ? o.dil : null;
     const name = typeof o.name === 'string' && o.name !== 'Μάνος' ? o.name : '';
-    const life: LifeState = {
+    // Typed against today's LifeState only for convenience: it is the v2 shape.
+    const life: Omit<LifeState, 'rhythms' | 'debt'> = {
       version: 2,
       seed: ctx.seed >>> 0,
       rng: seedRng(ctx.seed),
@@ -97,7 +99,30 @@ const v1to2: Migration = {
   },
 };
 
-export const MIGRATIONS: readonly Migration[] = [v1to2];
+/** v3 added body rhythms, the heat pad action and debt. */
+const v2to3: Migration = {
+  from: 2,
+  to: 3,
+  run(o, ctx) {
+    const life = o as unknown as LifeState;
+    const profile = PROFILES.find((p) => p.id === life.profile) ?? PROFILES[0]!;
+    // Its own generator, so the life's random stream is not touched.
+    const rng = seedRng((life.seed ^ ctx.seed ^ 0x5bd1e995) >>> 0);
+    const rhythms: LifeState['rhythms'] = {};
+    for (const id of profile.rhythms) rhythms[id] = startRhythm(id, life.minute, rng);
+    const zero = Object.fromEntries(ACTIONS.map((a) => [a.id, 0]));
+    return {
+      ...o,
+      version: 3,
+      rhythms,
+      debt: 0,
+      habits: { ...zero, ...life.habits },
+      bored: { ...zero, ...life.bored },
+    };
+  },
+};
+
+export const MIGRATIONS: readonly Migration[] = [v1to2, v2to3];
 
 /** Upgrades a raw life of any known version to the current one. */
 export function migrate(raw: Raw, ctx: MigrationContext): LifeState {

@@ -74,6 +74,12 @@ describe('migration from the prototype', () => {
     expect(s.minute).toBe(1000 + 1440);
   });
 
+  it('a v2 save gets rhythms and the new action', () => {
+    const s = deserialize(proto, 1);
+    expect(s.rhythms).toEqual({});
+    expect(s.habits.heatpad).toBe(0);
+  });
+
   it('keeps a custom prototype brain (it returns a plain number)', () => {
     const s = deserialize({ ...proto, brain: 'Δικό σου' }, 1);
     expect(s.brain).toEqual({ src: proto.src, preset: null });

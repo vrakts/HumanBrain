@@ -74,6 +74,8 @@ export interface EventDef {
   id: string;
   effect: NeedDelta;
   money: number;
+  /** Not offered to the player (happens by itself). */
+  hidden?: boolean;
 }
 
 export type Gender = 'm' | 'f';
@@ -105,11 +107,40 @@ export interface ProfileDef {
   appearance: Appearance;
   /** Preset brain loaded for a new life. */
   brain: string;
+  /** Body rhythms this profile has (ids into RHYTHMS). */
+  rhythms: string[];
+}
+
+/** One phase of a rhythm, by day of the cycle (1-based, inclusive). */
+export interface RhythmPhaseDef {
+  id: string;
+  fromDay: number;
+  /** Inclusive. Counted from the end when negative: -1 is the last day. */
+  toDay: number;
+  /** Extra multipliers on need decay during this phase. */
+  decay?: Partial<Record<NeedId, number>>;
+  /** Added to traits during this phase (the result stays within 0..1). */
+  traits?: Partial<Traits>;
+  /** Score bonus the brain may give to actions (me.body.wants). */
+  wants?: Record<string, number>;
+  /** Events that may happen during this phase, with chance per day. */
+  events?: { ev: string; perDay: number }[];
+}
+
+/** A repeating cycle of phases, e.g. the menstrual cycle. */
+export interface RhythmDef {
+  id: string;
+  /** Length in days, picked at random within this range for each cycle. */
+  minDays: number;
+  maxDays: number;
+  phases: RhythmPhaseDef[];
 }
 
 export interface EconomyDef {
   /** Daily rent and bills, taken at midnight. */
   dailyRent: number;
+  /** Calm lost when the rent cannot be paid in full. */
+  unpaidRentCalm: number;
 }
 
 export interface PlaceDef {

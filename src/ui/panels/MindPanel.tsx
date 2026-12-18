@@ -1,8 +1,9 @@
 import { RULES } from '../../content';
+import { activePhases } from '../../engine/body';
 import type { OptionScore } from '../../engine/state';
 import { useGame } from '../hooks';
 
-const PART_ORDER = ['need', 'clock', 'money', 'effort', 'habit', 'bored', 'mine', 'brain', 'rules'];
+const PART_ORDER = ['need', 'clock', 'money', 'effort', 'habit', 'bored', 'body', 'mine', 'brain', 'rules'];
 
 export function MindPanel() {
   const g = useGame();
@@ -25,6 +26,9 @@ export function MindPanel() {
       <p class="why">
         {life.act ? tx.t('mind.now', { name: tx.name(life), act: tx.act(life.act), why: tx.reason(life.why) }) : tx.t('mind.thinking')}
       </p>
+      {activePhases(life).map((a) => (
+        <p class="note body">{tx.t('mind.body', { phase: tx.k(`rhythm.${a.rhythm}.${a.phase.id}`), day: a.day, days: a.days })}</p>
+      ))}
       <div class="opts">
         {opts.map((o) => (
           <details class={o.id === life.act ? 'win1' : ''}>
