@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="el"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Κώδικας ενός άντρα</title>
+<meta name="claude:search" content="Interactive life simulator in Greek: a man lives his day in a cutaway apartment building while his decision engine scores every possible action. The player gives orders he may refuse, answers dilemmas, changes his personality with sliders and edits the real JavaScript scoring function that drives him. Sims-like sandbox, utility AI demo, προσομοιωτής ζωής.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Commissioner:wght@400;600;800&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#141a33);--ink:light-dark(#1a2145,#eef0ff);--soft:light-dark(#e6e9f8,#252d52);--mute:light-dark(#555d82,#b0b7dc);--acc:light-dark(#d9361f,#ff7a62);--fill:light-dark(#3d55c9,#8da0ff);--on:light-dark(#fff,#141a33);--code:#171d3b}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Commissioner,system-ui,sans-serif;overflow-x:clip}
+h1,h2,p{margin:0}h2{font-size:20px;line-height:1.2;font-weight:800}
+button,input,textarea{font:inherit;color:inherit}
+button{min-height:44px;border:0;border-radius:10px;background:var(--soft);padding:8px 14px;font-weight:600;cursor:pointer}
+button[aria-pressed=true],button[aria-selected=true],.go{background:var(--fill);color:var(--on)}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.note{color:var(--mute);font-size:14px}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+<style>
+header{background:#3d55c9;color:#fff;padding:14px max(16px,3vw);display:flex;flex-wrap:wrap;gap:6px 20px;align-items:center;justify-content:space-between}
+h1{font-size:clamp(24px,5vw,36px);line-height:1.05;font-weight:800}
+#clock{font-weight:800;font-size:20px;font-variant-numeric:tabular-nums}
+main{display:grid;max-width:1280px;margin:auto}
+#stage{position:relative;background:#222c63}
+#stage svg{display:block;width:100%}
+#bub{position:absolute;transform:translate(-50%,-100%);background:#fff;color:#1a2145;border-radius:12px;padding:5px 10px;font-size:14px;line-height:1.25;font-weight:600;width:max-content;max-width:190px;text-align:center;pointer-events:none}
+.walk .l1,.walk .a2{animation:sw .4s infinite alternate ease-in-out}.walk .l2,.walk .a1{animation:sw .4s infinite alternate-reverse ease-in-out}
+.l1,.l2,.a1,.a2{transform-box:fill-box;transform-origin:50% 0}
+@keyframes sw{from{transform:rotate(-24deg)}to{transform:rotate(24deg)}}
+.busy .a1{animation:bz .5s infinite alternate}@keyframes bz{from{transform:rotate(-35deg)}to{transform:rotate(-75deg)}}
+.pad{padding:14px max(16px,3vw)}
+#spd{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+#needs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 18px;margin-top:14px}
+.row{display:flex;justify-content:space-between;gap:8px;font-size:14px}.row b{font-variant-numeric:tabular-nums}
+.bar{height:9px;border-radius:5px;background:var(--soft);overflow:hidden}.bar i{display:block;height:100%;background:var(--fill);border-radius:5px}
+.low .bar i{background:var(--acc)}.low b{color:var(--acc)}
+#dil{background:#ffc933;color:#1a2145;padding:16px max(16px,3vw)}
+#dil div{display:grid;gap:8px;margin-top:12px}#dil button{background:#1a2145;color:#fff;text-align:left}#dil button:last-child{background:#fff;color:#1a2145}
+@media(min-width:900px){main{grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);align-items:start}#needs{grid-template-columns:repeat(4,minmax(0,1fr))}}
+</style>
+<header><h1>Κώδικας ενός άντρα</h1><div id="clock"></div></header>
+<main><section>
+<div id="stage"><svg id="sv" viewBox="0 0 400 356" role="img" aria-label="Πολυκατοικία σε τομή, όπου ζει ο άντρας">
+<rect id="sky" width="400" height="356" fill="#8fd0ee"/>
+<g id="stars" fill="#fff"><circle cx="40" cy="14" r="1.2"/><circle cx="110" cy="26" r="1"/><circle cx="170" cy="10" r="1.3"/><circle cx="250" cy="22" r="1"/><circle cx="330" cy="12" r="1.3"/><circle cx="375" cy="30" r="1"/></g>
+<circle id="orb" r="11" cy="24" fill="#ffc933"/>
+<path d="M4 44h392v10H4z" fill="#1a2145"/><path d="M60 44V28h16v16M320 44l8-18 8 18" fill="none" stroke="#1a2145" stroke-width="4"/>
+<!-- υπνοδωμάτιο -->
+<rect x="10" y="54" width="176" height="96" fill="#7f90ea"/><path d="M10 138h176v12H10z" fill="#4a5bb8"/>
+<rect x="112" y="68" width="44" height="36" fill="#1a2145"/><rect class="win" x="115" y="71" width="38" height="30"/>
+<path d="M22 100h8v46h-8zM26 126h78v14H26zM98 126h6v20h-6z" fill="#8a4b2f"/><rect x="30" y="117" width="72" height="11" rx="4" fill="#fff"/><rect x="32" y="110" width="20" height="10" rx="5" fill="#dfe5ff"/>
+<path d="M160 146v-34h18v34z" fill="#8a4b2f"/><circle cx="163" cy="129" r="1.5" fill="#ffc933"/>
+<!-- μπάνιο -->
+<rect x="214" y="54" width="176" height="96" fill="#8fdcd5"/><path d="M214 138h176v12H214z" fill="#46a39c"/><path d="M214 96h176" stroke="#fff" stroke-width="2"/>
+<path d="M262 106h20v16h-20z" fill="#fff"/><path d="M256 122h28c0 10-6 12-8 24h-12c0-12-8-14-8-24z" fill="#f4f8ff"/>
+<rect x="300" y="72" width="22" height="26" rx="11" fill="#e8fbff" stroke="#46a39c" stroke-width="2"/><path d="M298 114h26l-4 10h-18zM309 124h5v22h-5z" fill="#fff"/>
+<path d="M340 60v84M340 144h48M374 66h10v80" fill="none" stroke="#fff" stroke-width="3"/><path d="M364 66h14l-3 7h-8z" fill="#1a2145"/><rect x="341" y="62" width="46" height="82" fill="#fff" opacity=".25"/>
+<!-- κουζίνα -->
+<rect x="10" y="156" width="176" height="96" fill="#ffd24d"/><path d="M10 240h176v12H10z" fill="#c98a1b"/>
+<rect x="16" y="178" width="28" height="68" rx="3" fill="#f4f8ff"/><path d="M16 202h28M40 186v10M40 208v14" stroke="#8b94bd" stroke-width="2"/>
+<path d="M48 214h54v32H48z" fill="#e4593f"/><path d="M46 210h58v5H46z" fill="#1a2145"/><rect x="54" y="222" width="20" height="16" rx="2" fill="#1a2145"/><path d="M60 200h18v10H60zM78 203h8" fill="#8b94bd" stroke="#8b94bd" stroke-width="2"/><path d="M48 166h54v18H48z" fill="#e4593f"/>
+<path d="M126 220h48v5h-48zM130 225h4v21h-4zM166 225h4v21h-4z" fill="#8a4b2f"/><path d="M148 212h9v8h-9z" fill="#fff"/><path d="M150 156v14M140 178l10-9 10 9z" stroke="#1a2145" fill="#1a2145" stroke-width="2"/>
+<!-- σαλόνι -->
+<rect x="214" y="156" width="176" height="96" fill="#f58b6c"/><path d="M214 240h176v12H214z" fill="#b54f36"/>
+<rect x="250" y="166" width="40" height="24" fill="#fff"/><path d="M254 187l10-12 8 8 6-5 8 9z" fill="#3d55c9"/>
+<path d="M240 210q0-6 6-6h52q6 0 6 6v30h-64z" fill="#2c3d96"/><path d="M234 220h12v24h-12zM298 220h12v24h-12zM246 226h52v14h-52z" fill="#3d55c9"/>
+<path d="M336 216h50v5h-50zM340 221h4v25h-4zM380 221h4v25h-4z" fill="#8a4b2f"/><rect x="356" y="192" width="28" height="20" rx="2" fill="#1a2145"/><rect id="scr" x="358" y="194" width="24" height="15" fill="#8fdcd5"/><path d="M368 212h5v4h-5z" fill="#1a2145"/>
+<!-- ασανσέρ -->
+<path d="M186 54h28v296h-28z" fill="#2c3563"/><path d="M200 54v296" stroke="#4d5894"/><rect id="lift" x="188" width="24" height="60" fill="#c9d2f3" opacity=".55"/>
+<path d="M4 150h392v6H4zM4 252h392v6H4zM4 54h6v296H4z" fill="#1a2145"/><path d="M390 54h6v198h-6z" fill="#1a2145"/>
+<!-- δουλειά -->
+<rect x="10" y="258" width="176" height="92" fill="#cfd6ee"/><path d="M10 340h176v10H10z" fill="#7d87b3"/>
+<path d="M76 316h74v5H76zM80 321h5v23h-5zM142 321h5v23h-5z" fill="#1a2145"/><rect x="104" y="290" width="34" height="23" rx="2" fill="#1a2145"/><rect x="106" y="292" width="30" height="18" fill="#fff"/><path d="M109 305l6-5 6 3 9-8" fill="none" stroke="#d9361f" stroke-width="2"/><path d="M118 313h6v4h-6z" fill="#1a2145"/><rect x="16" y="288" width="26" height="56" fill="#7d87b3"/><path d="M18 304h22M18 322h22" stroke="#cfd6ee" stroke-width="2"/><rect x="56" y="266" width="32" height="20" fill="#fff"/><path d="M60 282v-5M66 282v-9M72 282v-7M78 282v-12" stroke="#3d55c9" stroke-width="3"/>
+<!-- ταβέρνα -->
+<rect x="214" y="258" width="88" height="92" fill="#fff"/><path d="M214 340h88v10h-88z" fill="#8b94bd"/><path d="M214 258h88v16q-7 8-14.600 0-7 8-14.600 0-7 8-14.600 0-7 8-14.600 0-7 8-14.600 0-7 8-15 0z" fill="#3d55c9"/>
+<path d="M256 318h40v4h-40zM274 322h4v22h-4z" fill="#3d55c9"/><path d="M264 308h7v10h-7z" fill="#ffc933"/><path d="M280 314h12l-3 4h-6z" fill="#d9361f"/>
+<!-- πάρκο -->
+<path d="M302 258h94v92h-94z" class="win"/><path d="M302 340h98v16h-98z" fill="#4c9a52"/><path d="M380 344v-34h6v34z" fill="#8a4b2f"/><circle cx="383" cy="298" r="20" fill="#4c9a52"/><circle cx="376" cy="292" r="10" fill="#6ab86c"/><path d="M308 328h26v4h-26zM311 332h3v12h-3zM328 332h3v12h-3zM308 318h26v4h-26z" fill="#8a4b2f"/>
+<path d="M0 350h302v6H0z" fill="#1a2145"/>
+<g id="dark" fill="#0d1230"></g>
+<g id="man"><g id="pose">
+<g class="l1"><path d="M-6-22h5V-2h-5z" fill="#26305f"/><path d="M-6-3h8v3h-8z" fill="#111"/></g><g class="l2"><path d="M1-22h5V-2H1z" fill="#323e78"/><path d="M1-3h8v3H1z" fill="#111"/></g>
+<rect class="a2" x="5" y="-40" width="4.500" height="18" rx="2" fill="#b92c18"/>
+<path d="M-7-38q0-4 4-4h6q4 0 4 4v17H-7z" fill="#e4452e"/><path d="M-7-38q0-4 4-4h0v21h-4z" fill="#b92c18"/>
+<rect class="a1" x="-9" y="-40" width="4.500" height="18" rx="2" fill="#f0634d"/>
+<path d="M-2-46h5v6h-5z" fill="#d99a72"/><path d="M-7-57q0-7 7.500-7t7.500 7v5q0 8-7.500 8t-7.500-8z" fill="#efb48c"/><path d="M-8-55q-1-12 9-12 9 0 8 9l-5-3q-5 2-8 1l-1 5z" fill="#3a2418"/><path d="M-4-48q5 2 11-1-1 6-6 6-4 0-5-5z" fill="#3a2418"/><g id="eyes" fill="#111"><circle cx="1" cy="-54" r="1"/><circle cx="5.500" cy="-54" r="1"/></g>
+</g></g>
+</svg><div id="bub" aria-live="off"></div></div>
+<div id="dil" hidden></div>
+<div class="pad"><div id="spd"></div><div id="needs"></div></div>
+</section>
+<style>
+#tabs{display:flex;gap:8px;overflow-x:auto;padding-bottom:4px}#tabs button{flex:none}
+.pan{padding-top:16px;display:grid;gap:14px}
+#opts{display:grid;gap:10px}#opts .win1 b,#opts .win1 span{font-weight:800}#opts .win1 i{background:var(--acc)}
+.acts{display:flex;flex-wrap:wrap;gap:8px}
+label{font-weight:600;display:block}input[type=range]{width:100%;height:32px;accent-color:var(--fill);margin:0}
+#nm{width:100%;min-height:44px;border:2px solid var(--soft);border-radius:10px;background:var(--bg);padding:8px 12px;font-size:16px}
+#src{width:100%;height:390px;background:var(--code);color:#e9ecff;border:0;border-radius:12px;padding:14px;font:16px/1.5 'JetBrains Mono',monospace;white-space:pre;overflow:auto;resize:vertical}
+#msg{font-weight:600}#log{display:grid;gap:8px;margin:0;padding:0;list-style:none}#log li{display:grid;grid-template-columns:84px 1fr;gap:10px;font-size:15px}#log time{color:var(--mute);font-variant-numeric:tabular-nums}
+#why{font-size:18px;line-height:1.35;font-weight:600}
+.chk{display:flex;gap:10px;align-items:center;min-height:44px}.chk input{width:22px;height:22px;accent-color:var(--fill)}
+</style>
+<section class="pad"><div id="tabs" role="tablist"></div>
+<div class="pan" data-p="mind"><h2>Τι σκέφτεται</h2><p id="why"></p><div id="opts"></div><p class="note">Σε κάθε απόφαση βαθμολογεί όλες τις πράξεις. Το ποσοστό είναι η πιθανότητα να διαλέξει την καθεμία. Όσο λιγότερη πειθαρχία έχει, τόσο πιο απρόβλεπτος γίνεται.</p><h2>Τι έχει μάθει</h2><div id="hab"></div></div>
+<div class="pan" data-p="cmd" hidden><h2>Πες του τι να κάνει</h2><p class="note">Έχει ελεύθερη βούληση. Αν κάτι άλλο τον πιέζει πολύ, θα αρνηθεί.</p><p id="ans" role="status"></p><div class="acts" id="acts"></div><h2>Πέτα του κάτι απρόοπτο</h2><div class="acts" id="evs"></div></div>
+<div class="pan" data-p="char" hidden><h2>Ποιος είναι</h2><label>Όνομα<input id="nm" maxlength="16"></label><div id="tr"></div><label class="chk"><input type="checkbox" id="auto">Λύνει μόνος του τα διλήμματα</label><button id="rst">Νέα ζωή από την αρχή</button></div>
+<div class="pan" data-p="code" hidden><h2>Ο εγκέφαλός του</h2><p class="note">Αυτή η συνάρτηση JavaScript τρέχει πραγματικά σε κάθε απόφαση. Διάλεξε έτοιμο μυαλό ή άλλαξέ την και πάτα «Φόρτωσε».</p><div class="acts" id="pre"></div><label for="src">score(πράξη, εγώ, ώρα)</label><textarea id="src" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea><button class="go" id="run">Φόρτωσε στον εγκέφαλο</button><p id="msg" role="status"></p></div>
+<div class="pan" data-p="log" hidden><h2>Ημερολόγιο</h2><ul id="log"></ul></div>
+</section></main>
+<script>
+{
+const $=i=>document.getElementById(i),esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';'),cl=(v,a=0,b=100)=>Math.max(a,Math.min(b,v));
+const NEEDS={energy:['Ενέργεια',4.4],food:['Χορτασμός',5.5],bladder:['Αντοχή κύστης',9],hygiene:['Καθαριότητα',3],social:['Παρέα',4],fun:['Διασκέδαση',6],calm:['Ηρεμία',2.6],purpose:['Νόημα',2.6]};
+const WHY={energy:'είναι κουρασμένος',food:'πεινάει',bladder:'δεν κρατιέται',hygiene:'θέλει ένα μπάνιο',social:'του λείπει η παρέα',fun:'βαριέται',calm:'έχει άγχος',purpose:'ψάχνει νόημα'};
+const TR={discipline:'Πειθαρχία',sociable:'Κοινωνικότητα',curious:'Περιέργεια',lazy:'Τεμπελιά',stubborn:'Πείσμα'};
+// id, όνομα, σκέψη, x, όροφος, λεπτά, τι δίνει, extra
+const A=[
+['sleep','Ύπνος','Ζζζ…',66,0,60,{energy:90,calm:20},{night:1,rate:.14,pose:'lie'}],
+['nap','Υπνάκος στον καναπέ','Μόνο πέντε λεπτά…',272,1,40,{energy:28,calm:8},{pose:'sofa'}],
+['toilet','Τουαλέτα','Επιτέλους.',270,0,8,{bladder:100},{pose:'sit'}],
+['shower','Ντους','Εδώ βγαίνουν οι καλύτερες ιδέες',362,0,20,{hygiene:85,calm:10},{}],
+['coffee','Καφές','Μη μου μιλάς ακόμα',148,1,20,{energy:20,calm:8,fun:6,bladder:-14},{cost:1,morning:1}],
+['cook','Μαγείρεμα','Η συνταγή λέει «όσο πάρει»',74,1,45,{food:75,fun:6,purpose:5,hygiene:-5},{cost:5,meal:1,effort:8}],
+['snack','Ψυγείο','Το ανοίγω ξανά. Ίσως άλλαξε κάτι',48,1,8,{food:24,fun:3},{cost:2}],
+['tv','Σειρά','Ένα επεισόδιο ακόμα',272,1,60,{fun:34,calm:14},{pose:'sofa'}],
+['game','Παιχνίδι στο PC','Τελευταία παρτίδα',352,1,60,{fun:42,social:6,energy:-4},{}],
+['code','Δικό του project','Στο μηχάνημά μου τρέχει',352,1,75,{purpose:36,fun:18,energy:-7},{effort:6}],
+['call','Τηλέφωνο σε φίλο','Έλα, τι κάνεις;',238,1,20,{social:36,calm:6},{from:9,to:23}],
+['work','Δουλειά','Αυτό μπορούσε να είναι email',92,2,60,{purpose:9,social:4,calm:-6,fun:-4,energy:-3},{duty:1,pay:14,rate:1}],
+['tavern','Ταβέρνα','Φέρε και μια χωριάτικη',250,2,110,{food:65,social:50,fun:30,calm:12,energy:-8},{cost:22,from:13,to:24,effort:8}],
+['run','Τρέξιμο','Γιατί το κάνω αυτό;',338,2,40,{calm:34,purpose:14,fun:6,energy:-14,hygiene:-28},{from:6,to:22,effort:22}],
+['walk','Βόλτα στο πάρκο','Ωραία μέρα σήμερα',324,2,40,{calm:24,fun:14,social:8,energy:-4},{from:7,to:23,effort:8}],
+['stare','Κοιτάει το ταβάνι','…',66,0,20,{calm:12},{pose:'lie'}]
+].map(([id,name,say,x,fl,min,gives,o])=>({id,name,say,x,fl,min,gives,rate:1,cost:0,effort:0,...o}));
+const by=i=>A.find(a=>a.id===i);
+const BASE=`function score(a, me, t) {
+  let s = 0;
+
+  // 1. ΑΝΑΓΚΕΣ: όσο πιο άδεια,
+  //    τόσο πιο δυνατά φωνάζει
+  for (const n in a.gives) {
+    const lack = (100 - me.needs[n]) / 100;
+    const panic = lack > 0.75 ? 3 : 1;
+    let love = 1;
+    if (n === "social")
+      love = 0.5 + me.traits.sociable;
+    if (n === "fun" || n === "purpose")
+      love = 0.5 + me.traits.curious;
+    s += a.gives[n] * lack * lack * panic * love;
+  }
+
+  // 2. ΡΟΛΟΙ: ύπνος, γεύματα, ωράριο
+  if (a.night && (t.hour >= 23 || t.hour < 7))
+    s += 45;
+  if (a.night && t.hour >= 7 && t.hour < 22)
+    s -= 40;
+  if (a.meal && [8, 13, 14, 20].includes(t.hour))
+    s += 22;
+  if (a.morning && t.hour >= 7 && t.hour < 10)
+    s += 25;
+  if (a.duty) {
+    const open = t.weekday && t.hour >= 9
+      && t.hour < 17;
+    s += open ? 25 + 50 * me.traits.discipline
+              : -80;
+    if (me.money < 40) s += 25;
+  }
+
+  // 3. ΚΟΠΟΣ: η τεμπελιά έχει γνώμη
+  s -= a.effort * 2 * me.traits.lazy;
+
+  // 4. ΜΝΗΜΗ: ό,τι του βγήκε σε καλό
+  s += me.habits[a.id];
+  s -= me.bored[a.id];
+
+  // ΤΟ ΔΙΚΟ ΣΟΥ ΚΟΜΜΑΤΙ
+
+  return s;
+}`;
+const mod=x=>BASE.replace('// ΤΟ ΔΙΚΟ ΣΟΥ ΚΟΜΜΑΤΙ',x);
+const PRE={'Κανονικός':BASE,'Εργασιομανής':mod('// Δεν σχολάει ποτέ\n  if (a.id === "work") s += 110;'),'Ψυχή της παρέας':mod('// Πρώτα οι άνθρωποι\n  if (a.gives.social > 0) s += 45;'),'Κυριακή για πάντα':mod('// Ποια δουλειά;\n  if (a.duty) s -= 200;\n  if (a.gives.fun > 0) s += 20;'),'Χάος':mod('// Ό,τι βγει\n  s += Math.random() * 120;')};
+const DIL=[
+['Ο προϊστάμενος ρωτάει αν μπορεί να μείνει λίγο παραπάνω σήμερα.',[['Μένει. Θα πληρωθεί κιόλας.',{calm:-14,purpose:10,energy:-10},40,'discipline'],['Ευγενικό όχι. Έχει ζωή.',{calm:10,fun:6},0,'stubborn']]],
+['Ο κολλητός μετακομίζει το Σάββατο και «είναι μόνο δύο κουτιά».',[['Πάει. Ήταν σαράντα κουτιά.',{energy:-28,social:30,purpose:15,hygiene:-20},0,'sociable'],['«Με πονάει η μέση μου».',{social:-14,calm:-6,energy:4},0,'lazy']]],
+['Στάζει η βρύση στο μπάνιο.',[['Τη φτιάχνει μόνος, με βίντεο.',{purpose:24,fun:8,hygiene:-12,calm:-4},-6,'curious'],['Καλεί υδραυλικό.',{calm:8},-45,'discipline'],['Βάζει έναν κουβά από κάτω.',{calm:-10},0,'lazy']]],
+['Βλέπει ένα gadget με έκπτωση 60%. Δεν το χρειάζεται.',[['Το παίρνει. Επένδυση είναι.',{fun:30,purpose:4},-60,'curious'],['Κλείνει την καρτέλα.',{calm:6,fun:-6},0,'discipline']]],
+['Τον παίρνει η μάνα του: «Έφαγες;»',[['Πάει για φαγητό.',{food:60,social:26,calm:8},0,'sociable'],['«Έφαγα, μάνα». Δεν έφαγε.',{social:8,calm:-6},0,'stubborn']]],
+['Ένας φίλος ακούγεται πεσμένος στο τηλέφωνο.',[['Τα αφήνει όλα και πάει.',{social:30,purpose:28,energy:-12},-10,'sociable'],['Του λέει να τα πουν αύριο.',{calm:-12,energy:4},0,'lazy']]],
+['Μια αγγελία για δουλειά του ταιριάζει γάντι, αλλά φοβάται την αλλαγή.',[['Στέλνει βιογραφικό.',{purpose:34,calm:-12},0,'curious'],['Καλά είναι κι εδώ.',{calm:8,purpose:-14},0,'lazy']]],
+['Έκανε λάθος σε έναν καβγά. Το κατάλαβε μόλις τώρα.',[['Ζητάει συγγνώμη.',{social:24,calm:18},0,'discipline'],['Στέλνει ένα αστείο βίντεο αντί για συγγνώμη.',{social:6,calm:-5,fun:4},0,'stubborn']]]];
+const EV=[['Βρίσκει 50 €',{fun:12,calm:6},50],['Κόβεται το ίντερνετ',{fun:-35,calm:-15},0],['Ο γείτονας τρυπάει τοίχο',{calm:-35,energy:-8},0],['Έρχεται παρέα με πίτσες',{food:45,social:40,fun:20},0],['Χαλάει το αυτοκίνητο',{calm:-28},-120],['Πετυχαίνει κάτι δύσκολο',{purpose:45,fun:15},0]];
+const DAYS=['Δευτέρα','Τρίτη','Τετάρτη','Πέμπτη','Παρασκευή','Σάββατο','Κυριακή'];
+const fresh=()=>({v:1,name:'Μάνος',min:450,money:120,needs:{energy:82,food:42,bladder:30,hygiene:55,social:60,fun:58,calm:74,purpose:60},traits:{discipline:.6,sociable:.5,curious:.6,lazy:.4,stubborn:.5},habits:Object.fromEntries(A.map(a=>[a.id,0])),bored:Object.fromEntries(A.map(a=>[a.id,0])),x:66,fl:0,act:null,left:0,well0:0,path:[],log:[],opts:[],why:'',nextD:720,dil:null,auto:false,src:BASE,brain:'Κανονικός'});
+let me=fresh(),speed=1,tab='mind',brain=null,bubT=0,bubS='',force=null;
+const KEY='andras-v1';
+const time=()=>{const h=Math.floor(me.min/60)%24,d=Math.floor(me.min/1440);return{hour:h,minute:Math.floor(me.min%60),day:d+1,weekday:d%7<5}};
+const p2=n=>String(n).padStart(2,'0');
+const well=()=>{const v=Object.values(me.needs);return v.reduce((a,b)=>a+b,0)/v.length*.75+Math.min(...v)*.25};
+function note(s){const t=time();me.log.unshift([`Μ${t.day}, ${p2(t.hour)}:${p2(t.minute)}`,s]);me.log.length=Math.min(me.log.length,60);if(tab==='log')drawLog()}
+function say(s,ms=3500){bubS=s;bubT=performance.now()+ms}
+function compile(src){let err='';window.__b=null;const on=e=>{err=e.message.replace(/^.*Element': /,'').replace('Uncaught ','');e.preventDefault()};addEventListener('error',on);const s=document.createElement('script');s.textContent='{'+src+'\n;window.__b=score}';document.body.append(s);s.remove();removeEventListener('error',on);const f=window.__b;if(typeof f!=='function')throw Error(err||'Δεν βρήκα συνάρτηση score');for(const a of A)if(!Number.isFinite(f(a,structuredClone(me),time())))throw Error('Η score πρέπει να επιστρέφει αριθμό (πράξη: '+a.id+')');return f}
+function rate(a){let s;try{s=brain(a,me,time())}catch(e){s=0}if(!Number.isFinite(s))s=0;const h=time().hour;if(a.from!=null&&(h<a.from||h>=a.to))s-=200;if(a.cost>0&&me.money<a.cost)s-=200;return s}
+function think(){const r=A.map(a=>({id:a.id,s:rate(a)})).sort((a,b)=>b.s-a.s),T=1.5+9*(1-me.traits.discipline),m=r[0].s;let z=0;r.forEach(o=>z+=o.p=Math.exp((o.s-m)/T));r.forEach(o=>o.p/=z);return r}
+function reason(a){const t=time();let b=null,v=0;for(const n in a.gives){const l=(100-me.needs[n])/100,g=a.gives[n]*l*l;if(g>v){v=g;b=n}}
+ if(a.duty)return 'έχει ωράριο και λογαριασμούς';if(a.night&&(t.hour>=23||t.hour<7))return 'είναι αργά';if(v<5)return 'έτσι του ήρθε';return WHY[b]}
+function start(a,why){const same=me.act===a.id;me.act=a.id;me.left=a.min;me.well0=well();me.why=why;
+ me.path=me.fl===a.fl?[[a.x,a.fl]]:[[200,me.fl],[200,a.fl],[a.x,a.fl]];
+ if(!same){note(`${a.name}: ${why}.`);say(a.say)}}
+function decide(){if(force){const a=by(force);force=null;me.opts=think().slice(0,5);return start(a,'του το είπες εσύ')}
+ const r=think();let q=Math.random(),c=r[0];for(const o of r){q-=o.p;if(q<=0){c=o;break}}
+ me.opts=r.slice(0,5);if(!me.opts.includes(c))me.opts[4]=c;start(by(c.id),reason(by(c.id)));if(tab==='mind')drawMind()}
+function finish(){const a=by(me.act),d=well()-me.well0;me.habits[a.id]=cl(me.habits[a.id]+.2*(d*1.5-me.habits[a.id]),-10,15);
+ if(!a.duty&&!a.night&&a.id!=='toilet')me.bored[a.id]=Math.min(45,me.bored[a.id]+22);decide()}
+function apply(g,m=0){for(const n in g)me.needs[n]=cl(me.needs[n]+g[n]);me.money=Math.max(0,me.money+m)}
+function minute(){me.min++;const a=by(me.act),there=!me.path.length,sl=there&&a.night;
+ for(const n in NEEDS)me.needs[n]=cl(me.needs[n]-NEEDS[n][1]/60*(sl?(n==='energy'?0:.35):1));
+ for(const k in me.bored)me.bored[k]*=.997;
+ if(me.min%1440===0){const r=Math.min(me.money,32);me.money-=r;note(`Έφυγαν ${Math.round(r)} € για ενοίκιο και λογαριασμούς.`)}
+ if(there){for(const n in a.gives)me.needs[n]=cl(me.needs[n]+a.gives[n]*a.rate/a.min);me.money+=((a.pay||0)-a.cost)/a.min;me.money=Math.max(0,me.money);if(--me.left<=0)return finish()}
+ const N=me.needs;
+ if(N.bladder<=0&&a.id!=='toilet'){N.bladder=60;N.hygiene=cl(N.hygiene-45);N.calm=cl(N.calm-20);note('Δεν πρόλαβε. Δεν θα το συζητήσουμε ξανά.');say('Δεν έγινε τίποτα. ΤΙΠΟΤΑ.')}
+ else if(N.bladder<8&&a.id!=='toilet')start(by('toilet'),'δεν κρατιέται');
+ else if(N.energy<=2&&!a.night)start(by('sleep'),'έσβησε, τελείωσε η μπαταρία');
+ else if(N.food<=3&&!['snack','cook','tavern'].includes(a.id))start(by(me.money>=2?'snack':'work'),me.money>=2?'γουργουρίζει το στομάχι του':'δεν έχει ούτε για τυρόπιτα');
+ if(me.min>=me.nextD&&!sl){me.nextD=me.min+300+Math.random()*420;dilemma()}}
+function dilemma(){const i=Math.floor(Math.random()*DIL.length);if(me.auto)return pick(i,-1);me.dil=i;drawDil()}
+function pick(i,k){const[q,o]=DIL[i],self=k<0;if(self){const w=o.map(x=>me.traits[x[3]]+Math.random()*.4);k=w.indexOf(Math.max(...w))}
+ const c=o[k];apply(c[1],c[2]);note(`${q} ${self?'Αποφάσισε μόνος':'Επέλεξες'}: ${c[0]}`);say(c[0],5000);me.dil=null;drawDil();draw()}
+function drawDil(){const e=$('dil');e.hidden=me.dil==null;if(me.dil==null)return e.innerHTML='';const[q,o]=DIL[me.dil];
+ e.innerHTML=`<h2>${q}</h2><div>${o.map((x,k)=>`<button data-k="${k}">${x[0]}</button>`).join('')}<button data-k="-1">Ας αποφασίσει μόνος του</button></div>`}
+// ---------- εικόνα
+const FY=[148,250,348],mix=(a,b,t)=>'#'+[1,3,5].map(i=>Math.round(parseInt(a.substr(i,2),16)*(1-t)+parseInt(b.substr(i,2),16)*t).toString(16).padStart(2,'0')).join('');
+const ROOMS=[[10,54,176,96,0,0,186],[214,54,176,96,0,214,400],[10,156,176,96,1,0,186],[214,156,176,96,1,214,400],[10,258,176,92,2,0,186],[214,258,88,92,2,214,302],[302,258,98,98,2,302,400]];
+$('dark').innerHTML=ROOMS.map(r=>`<rect x="${r[0]}" y="${r[1]}" width="${r[2]}" height="${r[3]}"/>`).join('');
+let yy=148;
+function scene(){const h=me.min/60%24,day=cl(Math.min((h-5.5)/2,(20.5-h)/2),0,1),dusk=cl(1-Math.abs(h-19.3)/1.3,0,1)+cl(1-Math.abs(h-6.5)/1.2,0,1);
+ const sky=mix(mix('#18204a','#8fd0ee',day),'#f7946b',cl(dusk,0,1)*.6);$('sky').setAttribute('fill',sky);document.querySelectorAll('.win').forEach(w=>w.setAttribute('fill',sky));$('stars').setAttribute('opacity',1-day);
+ const k=h>=6&&h<20?(h-6)/14:((h+4)%24)/10;$('orb').setAttribute('cx',20+360*k);$('orb').setAttribute('cy',30-12*Math.sin(Math.PI*cl(k,0,1)));$('orb').setAttribute('fill',h>=6&&h<20?'#ffc933':'#e6ebff');
+ const a=by(me.act),there=!me.path.length,asleep=there&&a.night;
+ [...$('dark').children].forEach((e,i)=>{const r=ROOMS[i],inn=r[4]===me.fl&&me.x>=r[5]&&me.x<=r[6]&&!asleep;e.setAttribute('opacity',inn?0:(1-day)*(i===6?.3:.58))});
+ const ps=there?a.pose:'',m=$('man');let y=yy,tf='';
+ if(ps==='lie'){tf='rotate(-90) translate(0 2)';y=118;}else if(ps==='sofa'){y=242}else if(ps==='sit')y=144;
+ const x=ps==='lie'?95:me.x;m.setAttribute('transform',`translate(${x} ${y})`);
+ const dir=me.path.length&&me.path[0][0]<me.x?-1:1;$('pose').setAttribute('transform',tf||`scale(${dir} 1)`);
+ $('eyes').setAttribute('opacity',asleep||a.id==='nap'&&there?0:1);
+ m.setAttribute('class',!there&&me.path[0][0]!==me.x&&speed?'walk':there&&speed&&['cook','game','code','work'].includes(a.id)?'busy':there&&a.id==='run'&&speed?'walk':'');
+ $('lift').setAttribute('y',yy-58);$('scr').setAttribute('fill',there&&['game','code'].includes(a.id)?(a.id==='code'?'#3dd68c':'#ffc933'):'#4d5894');
+ const b=$('bub'),show=performance.now()<bubT;b.hidden=!show;if(show){b.textContent=bubS;const W=$('stage').clientWidth,w=b.offsetWidth/2+6;b.style.left=cl(x/400*W,w,W-w)+'px';b.style.top=Math.max(b.offsetHeight+4,(y-(ps==='lie'?24:70))/356*$('sv').clientHeight)+'px'}}
+function move(dt){if(!me.path.length)return;let d=dt*[0,95,240,900][speed];while(d>0&&me.path.length){const[x,f]=me.path[0],ty=FY[f];if(x!==me.x){const g=x-me.x,s=Math.min(d,Math.abs(g));me.x+=Math.sign(g)*s;d-=s}else if(yy!==ty){const g=ty-yy,s=Math.min(d,Math.abs(g));yy+=Math.sign(g)*s;d-=s}if(me.x===x&&yy===ty){me.fl=f;me.path.shift()}}}
+// ---------- πίνακες
+$('needs').innerHTML=Object.keys(NEEDS).map(n=>`<div id="n-${n}"><div class="row"><span>${NEEDS[n][0]}</span><b></b></div><div class="bar"><i></i></div></div>`).join('');
+function draw(){const t=time();$('clock').textContent=`${DAYS[(t.day-1)%7]} ${p2(t.hour)}:${p2(t.minute)}, ${Math.round(me.money)} €`;
+ for(const n in NEEDS){const e=$('n-'+n),v=Math.round(me.needs[n]);e.className=v<25?'low':'';e.querySelector('b').textContent=v;e.querySelector('i').style.width=v+'%'}}
+function drawMind(){$('why').textContent=`${me.name}: ${by(me.act).name}, γιατί ${me.why}.`;
+ $('opts').innerHTML=me.opts.map(o=>`<div class="${o.id===me.act?'win1':''}"><div class="row"><span>${by(o.id).name}</span><b>${o.p<.01?'<1':Math.round(o.p*100)}%, σκορ ${Math.round(o.s)}</b></div><div class="bar"><i style="width:${Math.max(1,o.p*100)}%"></i></div></div>`).join('');
+ const h=Object.entries(me.habits).filter(x=>Math.abs(x[1])>.5).sort((a,b)=>b[1]-a[1]);
+ $('hab').textContent=h.length?`Του κάνει καλό: ${h.filter(x=>x[1]>0).slice(0,3).map(x=>by(x[0]).name).join(', ')||'τίποτα ακόμα'}. Τον ρίχνει: ${h.filter(x=>x[1]<0).slice(-3).map(x=>by(x[0]).name).join(', ')||'τίποτα ακόμα'}.`:'Μόλις ξύπνησε. Οι συνήθειες χτίζονται όσο ζει.'}
+function drawLog(){$('log').innerHTML=me.log.map(l=>`<li><time>${l[0]}</time><span>${esc(l[1])}</span></li>`).join('')}
+const SP=['Παύση','Αργά','Γρήγορα','Τούρμπο'];
+function drawSpd(){$('spd').innerHTML=SP.map((s,i)=>`<button style="padding:8px 2px" aria-pressed="${i===speed}" data-i="${i}">${s}</button>`).join('')}
+const TB={mind:'Μυαλό',cmd:'Εντολές',char:'Χαρακτήρας',code:'Κώδικας',log:'Ημερολόγιο'};
+function drawTabs(){$('tabs').innerHTML=Object.entries(TB).map(([k,v])=>`<button role="tab" aria-selected="${k===tab}" data-t="${k}">${v}</button>`).join('');document.querySelectorAll('.pan').forEach(p=>p.hidden=p.dataset.p!==tab);tab==='log'?drawLog():tab==='mind'&&drawMind()}
+function drawPre(){$('pre').innerHTML=Object.keys(PRE).map(k=>`<button aria-pressed="${k===me.brain}" data-b="${k}">${k}</button>`).join('')}
+$('acts').innerHTML=A.map(a=>`<button data-a="${a.id}">${a.name}</button>`).join('');
+$('evs').innerHTML=EV.map((e,i)=>`<button data-e="${i}">${e[0]}</button>`).join('')+'<button data-e="d">Τυχαίο δίλημμα</button>';
+$('tr').innerHTML=Object.entries(TR).map(([k,v])=>`<label for="t-${k}" class="row" style="font-size:16px"><span>${v}</span><b id="v-${k}"></b></label><input type="range" id="t-${k}" data-k="${k}" min="0" max="100">`).join('');
+function form(){$('nm').value=me.name;$('auto').checked=me.auto;$('src').value=me.src;for(const k in TR){$('t-'+k).value=me.traits[k]*100;$('v-'+k).textContent=Math.round(me.traits[k]*100)}drawPre()}
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(me))}catch(e){}};
+const btn=(id,f)=>$(id).addEventListener('click',e=>{const b=e.target.closest('button');if(b)f(b.dataset)});
+btn('spd',d=>{speed=+d.i;drawSpd()});btn('tabs',d=>{tab=d.t;drawTabs()});btn('dil',d=>pick(me.dil,+d.k));
+btn('acts',d=>{const a=by(d.a),r=think(),s=rate(a),gap=r[0].s-s;let m;
+ if(s<-100&&a.cost&&me.money<a.cost)m='Δεν έχει λεφτά γι’ αυτό.';else if(s<-100&&a.from!=null)m='Τέτοια ώρα; Δεν γίνεται.';
+ else if(me.act===a.id)m='Αυτό κάνει ήδη.';
+ else if(gap>40+90*(1-me.traits.stubborn))m=`Αρνήθηκε. Προτιμά «${by(r[0].id).name}», γιατί ${reason(by(r[0].id))}.`;
+ else{force=a.id;decide();m=`Εντάξει, πάει: ${a.name}.`}
+ $('ans').textContent=m;if(m.startsWith('Αρν')){say('Όχι τώρα.');note(`Του είπες «${a.name}» και αρνήθηκε.`)}});
+btn('evs',d=>{if(d.e==='d')return me.dil==null&&dilemma();const e=EV[d.e];apply(e[1],e[2]);note(e[0]+'.');say(e[0]+'!');$('ans').textContent=e[0]+'. Δες πώς αλλάζουν οι ανάγκες του.';draw()});
+$('tr').addEventListener('input',e=>{const k=e.target.dataset.k;me.traits[k]=e.target.value/100;$('v-'+k).textContent=e.target.value});
+$('nm').addEventListener('input',e=>me.name=e.target.value.trim()||'Μάνος');$('auto').addEventListener('change',e=>{me.auto=e.target.checked;if(me.auto&&me.dil!=null)pick(me.dil,-1)});
+function load(src,name){try{brain=compile(src);me.src=src;me.brain=name;$('msg').textContent='Φορτώθηκε. Η επόμενη απόφαση θα παρθεί με αυτό το μυαλό.';say('Κάτι άλλαξε μέσα μου…');drawPre();save()}catch(e){$('msg').textContent='Σφάλμα, κρατάω το παλιό μυαλό: '+e.message}}
+btn('pre',d=>{$('src').value=PRE[d.b];load(PRE[d.b],d.b)});$('run').addEventListener('click',()=>load($('src').value,Object.keys(PRE).find(k=>PRE[k]===$('src').value)||'Δικό σου'));
+let sure=0;$('rst').addEventListener('click',e=>{if(!sure){sure=1;e.target.textContent='Σίγουρα; Πάτα ξανά για διαγραφή';setTimeout(()=>{sure=0;e.target.textContent='Νέα ζωή από την αρχή'},4000);return}const n=me.name;me=fresh();me.name=n;yy=148;boot()});
+function boot(){try{brain=compile(me.src)}catch(e){me.src=BASE;me.brain='Κανονικός';brain=compile(BASE)}if(!me.act)decide();else me.path.length||(yy=FY[me.fl]);form();drawDil();drawSpd();drawTabs();draw();scene()}
+let last=0,acc=0,ui=0,sv=0;
+function loop(n){const dt=Math.min(.1,(n-last)/1000);last=n;if(speed&&me.dil==null){acc+=dt*[0,3,14,70][speed];while(acc>=1&&me.dil==null){acc--;minute();}move(dt)}scene();if(n-ui>200){ui=n;draw()}if(n-sv>4000){sv=n;save()}requestAnimationFrame(loop)}
+function go(d){let s=d&&d.me;if(!s)try{s=JSON.parse(localStorage.getItem(KEY))}catch(e){}
+ if(s&&s.v===1){me={...fresh(),...s};if(d&&d.tab){tab=d.tab;speed=d.speed}yy=FY[me.fl]}boot();if(d&&d.draft)$('src').value=d.draft;requestAnimationFrame(loop)}
+const hot=window.claude?.hot;hot?.snapshot?.(()=>({me,tab,speed,draft:$('src').value}));hot?.ready?hot.ready(go):go(hot?.data);
+window.__sim={run(n){for(let i=0;i<n;i++){if(me.path.length){const p=me.path.at(-1);me.x=p[0];me.fl=p[1];yy=FY[p[1]];me.path=[]}minute()}return me},reset(){me=fresh();me.auto=true;boot()},load,get me(){return me}};
+}
+</script></body></html>
