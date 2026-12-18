@@ -1,0 +1,114 @@
+// Ready-made brains. The code is the same in every language; only the
+// comments are translated, so the player reads them in their own language.
+
+export const PRESET_IDS = ['normal', 'workaholic', 'social', 'sunday', 'chaos'] as const;
+export type PresetId = (typeof PRESET_IDS)[number];
+
+export type BrainLocale = 'en' | 'el';
+
+interface Comments {
+  intro: string[];
+  needs: string[];
+  clock: string;
+  effort: string;
+  memory: string;
+  yours: string;
+  presets: Record<Exclude<PresetId, 'normal'>, string>;
+}
+
+const COMMENTS: Record<BrainLocale, Comments> = {
+  en: {
+    intro: ['Every part of the score goes in its own box,', 'so you can see where it came from.'],
+    needs: ['1. NEEDS: the emptier one is,', '   the louder it shouts'],
+    clock: '2. CLOCK: sleep, meals, office hours',
+    effort: '3. EFFORT: laziness has an opinion',
+    memory: '4. MEMORY: what turned out well before',
+    yours: 'YOUR PART',
+    presets: {
+      workaholic: 'Never clocks out',
+      social: 'People first',
+      sunday: 'Work? What work?',
+      chaos: 'Whatever happens, happens',
+    },
+  },
+  el: {
+    intro: ['Κάθε κομμάτι του σκορ μπαίνει στο δικό του κουτί,', 'για να φαίνεται από πού ήρθε.'],
+    needs: ['1. ΑΝΑΓΚΕΣ: όσο πιο άδεια,', '   τόσο πιο δυνατά φωνάζει'],
+    clock: '2. ΡΟΛΟΙ: ύπνος, γεύματα, ωράριο',
+    effort: '3. ΚΟΠΟΣ: η τεμπελιά έχει γνώμη',
+    memory: '4. ΜΝΗΜΗ: ό,τι βγήκε σε καλό',
+    yours: 'ΤΟ ΔΙΚΟ ΣΟΥ ΚΟΜΜΑΤΙ',
+    presets: {
+      workaholic: 'Δεν σχολάει ποτέ',
+      social: 'Πρώτα οι άνθρωποι',
+      sunday: 'Ποια δουλειά;',
+      chaos: 'Ό,τι βγει',
+    },
+  },
+};
+
+const EXTRA: Record<Exclude<PresetId, 'normal'>, string[]> = {
+  workaholic: ['if (a.id === "work") why.mine += 110;'],
+  social: ['if (a.gives.social > 0) why.mine += 45;'],
+  sunday: ['if (a.duty) why.mine -= 200;', 'if (a.gives.fun > 0) why.mine += 20;'],
+  chaos: ['why.mine += Math.random() * 120;'],
+};
+
+export function brainSource(preset: PresetId, locale: BrainLocale): string {
+  const c = COMMENTS[locale];
+  const yours =
+    preset === 'normal'
+      ? `  // ${c.yours}\n`
+      : `  // ${c.yours}: ${c.presets[preset]}\n` + EXTRA[preset].map((l) => `  ${l}\n`).join('');
+  return `function score(a, me, t) {
+  // ${c.intro[0]}
+  // ${c.intro[1]}
+  const why = { need: 0, clock: 0, money: 0, effort: 0, habit: 0, bored: 0, mine: 0 };
+
+  // ${c.needs[0]}
+  // ${c.needs[1]}
+  for (const n in a.gives) {
+    const lack = (100 - me.needs[n]) / 100;
+    const panic = lack > 0.75 ? 3 : 1;
+    let love = 1;
+    if (n === "social")
+      love = 0.5 + me.traits.sociable;
+    if (n === "fun" || n === "purpose")
+      love = 0.5 + me.traits.curious;
+    why.need += a.gives[n] * lack * lack * panic * love;
+  }
+
+  // ${c.clock}
+  if (a.night && (t.hour >= 23 || t.hour < 7))
+    why.clock += 45;
+  if (a.night && t.hour >= 7 && t.hour < 22)
+    why.clock -= 40;
+  if (a.meal && [8, 13, 14, 20].includes(t.hour))
+    why.clock += 22;
+  if (a.morning && t.hour >= 7 && t.hour < 10)
+    why.clock += 25;
+  if (a.duty) {
+    const open = t.weekday && t.hour >= 9
+      && t.hour < 17;
+    why.clock += open ? 25 + 50 * me.traits.discipline
+                      : -80;
+    if (me.money < 40) why.money += 25;
+  }
+
+  // ${c.effort}
+  why.effort -= a.effort * 2 * me.traits.lazy;
+
+  // ${c.memory}
+  why.habit += me.habits[a.id];
+  why.bored -= me.bored[a.id];
+
+${yours}
+  return why;
+}`;
+}
+
+/** Which preset a source is, in any language, or null for custom code. */
+export function presetOf(src: string): PresetId | null {
+  for (const p of PRESET_IDS) for (const l of ['en', 'el'] as const) if (brainSource(p, l) === src) return p;
+  return null;
+}

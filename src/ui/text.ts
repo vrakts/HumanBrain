@@ -1,0 +1,126 @@
+// Turns engine data (messages, reasons, results) into words in the chosen language.
+
+import { DILEMMAS, profileById } from '../content';
+import { NOT_NUMBER, NO_SCORE } from '../brain/sandbox';
+import { TIMEOUT } from '../brain/workerBrain';
+import type { Gender } from '../content/types';
+import { hasText, translate, type Locale, type Params, type TextKey } from '../i18n';
+import { timeOf } from '../engine/life';
+import type { LifeState, Msg, OrderResult, Reason, Say } from '../engine/state';
+
+export class Text {
+  constructor(
+    readonly locale: Locale,
+    readonly gender: Gender,
+    private defaultName: string,
+  ) {}
+
+  static for(locale: Locale, life: LifeState): Text {
+    const p = profileById(life.profile);
+    return new Text(locale, life.gender, translate(locale, p.nameKey as TextKey));
+  }
+
+  t(key: TextKey, params?: Params): string {
+    return translate(this.locale, key, params, this.gender);
+  }
+
+  /** For keys built from content ids. */
+  k(key: string, params?: Params): string {
+    return hasText(key) ? this.t(key, params) : key;
+  }
+
+  name(life: LifeState): string {
+    return life.name || this.defaultName;
+  }
+
+  act(id: string): string {
+    return this.k(`act.${id}.name`);
+  }
+
+  reason(r: Reason): string {
+    return this.k(`reason.${r}`);
+  }
+
+  preset(p: string | null): string {
+    return this.k(`preset.${p ?? 'custom'}`);
+  }
+
+  dilemma(i: number): { q: string; choices: string[] } {
+    const d = DILEMMAS[i]!;
+    return { q: this.k(`dil.${d.id}.q`), choices: d.choices.map((_, k) => this.k(`dil.${d.id}.${k}`)) };
+  }
+
+  money(v: number): string {
+    return String(Math.round(v));
+  }
+
+  clock(minute: number): string {
+    const t = timeOf(minute);
+    const p2 = (n: number) => String(n).padStart(2, '0');
+    return `${p2(t.hour)}:${p2(t.minute)}`;
+  }
+
+  /** "Monday 07:30, €120" */
+  header(life: LifeState): string {
+    const t = timeOf(life.minute);
+    return this.t('app.clock', { day: this.k(`day.${(t.day - 1) % 7}`), time: this.clock(life.minute), money: this.money(life.money) });
+  }
+
+  /** "D1, 07:30" */
+  stamp(minute: number): string {
+    return `${this.t('day.short', { d: timeOf(minute).day })}, ${this.clock(minute)}`;
+  }
+
+  msg(m: Msg): string {
+    switch (m.k) {
+      case 'start': return this.t('log.start', { act: this.act(m.act), why: this.reason(m.why) });
+      case 'rent': return this.t('log.rent', { amount: m.amount });
+      case 'accident': return this.t('log.accident');
+      case 'refused': return this.t('log.refused', { act: this.act(m.act) });
+      case 'dilemma': {
+        const i = DILEMMAS.findIndex((d) => d.id === m.dil);
+        const d = this.dilemma(i);
+        return this.t('log.dilemma', { q: d.q, who: this.t(m.self ? 'log.self' : 'log.you'), choice: d.choices[m.choice] ?? '' });
+      }
+      case 'event': return this.t('log.event', { ev: this.k(`ev.${m.ev}`) });
+      case 'brain': return this.t('log.brain', { preset: this.preset(m.preset) });
+      case 'brainReverted': return this.t('log.brainReverted');
+      case 'raw': return m.text;
+    }
+  }
+
+  say(s: Say): string {
+    switch (s.k) {
+      case 'act': return this.k(`act.${s.act}.say`);
+      case 'accident': return this.t('say.accident');
+      case 'choice': {
+        const i = DILEMMAS.findIndex((d) => d.id === s.dil);
+        return this.dilemma(i).choices[s.choice] ?? '';
+      }
+      case 'event': return this.t('say.event', { ev: this.k(`ev.${s.ev}`) });
+      case 'refuse': return this.t('say.refuse');
+      case 'brain': return this.t('say.brain');
+    }
+  }
+
+  order(r: OrderResult): string {
+    switch (r.k) {
+      case 'ok': return this.t('order.ok', { act: this.act(r.act) });
+      case 'refused': return this.t('order.refused', { prefers: this.act(r.prefers), why: this.reason(r.why) });
+      case 'noMoney': return this.t('order.noMoney');
+      case 'wrongTime': return this.t('order.wrongTime');
+      case 'already': return this.t('order.already');
+    }
+  }
+
+  brainError(message: string): string {
+    if (message === TIMEOUT) return this.t('code.timeout');
+    if (message === NO_SCORE) return this.t('code.noScore');
+    if (message.startsWith(NOT_NUMBER)) return this.t('code.notNumber', { act: this.act(message.split(':')[1] ?? '?') });
+    return message;
+  }
+
+  part(key: string): string {
+    return this.k(`part.${key}`);
+  }
+}
